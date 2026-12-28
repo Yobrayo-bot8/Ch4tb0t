@@ -6,7 +6,7 @@ import time
 from database import ResearchDB
 from researcher import research_project
 from collaboration import collaborate_after_research
-from writer import create_outline
+from writer import create_adaptive_outline
 
 _workers = {}
 _guard = threading.Lock()
@@ -51,7 +51,7 @@ def _run(db_path):
                     # Prepare a provisional chapter structure immediately; factual drafting
                     # remains behind the explicit evidence-review gate in the chat workflow.
                     try:
-                        outline = create_outline(db, job["project_id"])
+                        outline = create_adaptive_outline(db, job["project_id"])
                         result["outline"] = {"status": "created", "chapter_count": len(outline)}
                         db.log(job["project_id"], f"Provisional chapter structure prepared automatically: {len(outline)} chapters.")
                     except Exception as exc:
