@@ -21,11 +21,12 @@ class ResearchDB:
  def initialize(self):
   with self.connect() as c:
    c.executescript(SCHEMA)
-   upgrades={"projects":{"audience":"TEXT NOT NULL DEFAULT ''","purpose":"TEXT NOT NULL DEFAULT ''"},"sources":{"status":"TEXT NOT NULL DEFAULT 'queued'","summary":"TEXT NOT NULL DEFAULT ''","excerpt":"TEXT NOT NULL DEFAULT ''","content_hash":"TEXT NOT NULL DEFAULT ''","error":"TEXT NOT NULL DEFAULT ''","published_at":"TEXT","accessed_at":"TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP"},"findings":{"source_id":"INTEGER REFERENCES sources(id) ON DELETE SET NULL","evidence":"TEXT NOT NULL DEFAULT ''","source_url":"TEXT NOT NULL DEFAULT ''"},"checkpoints":{"stage":"TEXT NOT NULL DEFAULT 'general'","message":"TEXT NOT NULL DEFAULT ''","data_json":"TEXT NOT NULL DEFAULT '{}'" }}
+   upgrades={"projects":{"audience":"TEXT NOT NULL DEFAULT ''","purpose":"TEXT NOT NULL DEFAULT ''"},"sources":{"status":"TEXT NOT NULL DEFAULT 'queued'","summary":"TEXT NOT NULL DEFAULT ''","excerpt":"TEXT NOT NULL DEFAULT ''","content_hash":"TEXT NOT NULL DEFAULT ''","error":"TEXT NOT NULL DEFAULT ''","published_at":"TEXT","accessed_at":"TEXT"},"findings":{"source_id":"INTEGER REFERENCES sources(id) ON DELETE SET NULL","evidence":"TEXT NOT NULL DEFAULT ''","source_url":"TEXT NOT NULL DEFAULT ''"},"checkpoints":{"stage":"TEXT NOT NULL DEFAULT 'general'","message":"TEXT NOT NULL DEFAULT ''","data_json":"TEXT NOT NULL DEFAULT '{}'" }}
    for table,cols in upgrades.items():
     present={r["name"] for r in c.execute("PRAGMA table_info("+table+")")}
     for name,decl in cols.items():
      if name not in present: c.execute("ALTER TABLE "+table+" ADD COLUMN "+name+" "+decl)
+   c.execute("UPDATE sources SET accessed_at=CURRENT_TIMESTAMP WHERE accessed_at IS NULL OR accessed_at=''")
  def init(self): self.initialize()
  def rows(self,sql,params=()):
   with self.connect() as c: return [dict(r) for r in c.execute(sql,params).fetchall()]
