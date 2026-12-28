@@ -39,11 +39,37 @@ from research_jobs import start_worker
 start_worker(db_path)
 cleanup(older_than_hours=12)
 with st.sidebar:
-    st.subheader("AI provider")
-    provider=st.selectbox("Provider",["None (manual/basic)","Groq","Gemini"])
-    api_key=st.text_input("API key (session only)",type="password",help="Not written to the project database.")
-    model=st.text_input("Model override (optional)",placeholder="Use provider default")
-    st.caption("Use only a provider free tier that explicitly shows zero-cost usage. Do not enable billing or paid usage. Free quotas and model availability can change; the app cannot enforce provider-side billing settings.")
+    st.subheader("AI provider control centre")
+    st.caption("Keys entered here remain in this Streamlit session; they are not saved to project memory.")
+    provider_labels={"None (manual/basic)":"none","Gemini":"gemini","OpenAI":"openai","AIMLAPI":"aimlapi","OpenRouter":"openrouter"}
+    provider_label=st.selectbox("Primary AI provider",list(provider_labels))
+    provider=provider_labels[provider_label]
+    provider_configs={}
+    model_overrides={}
+    for name,label in (("gemini","Gemini"),("openai","OpenAI"),("aimlapi","AIMLAPI"),("openrouter","OpenRouter")):
+        with st.expander(label+" configuration",expanded=(name==provider)):
+            key=st.text_input(label+" API key",type="password",key="ai_key_"+name,
+                              help="Session-only. Never paste this key into chat or commit it to GitHub.")
+            placeholder={"gemini":"gemini-2.5-flash","openai":"gpt-4.1-mini",
+                         "aimlapi":"Exact model ID from AIMLAPI catalogue",
+                         "openrouter":"Exact model ID from OpenRouter catalogue"}[name]
+            chosen_model=st.text_input(label+" model ID",key="ai_model_"+name,placeholder=placeholder)
+            provider_configs[name]={"api_key":key,"model":chosen_model.strip()}
+            model_overrides[name]=chosen_model.strip()
+    api_key=provider_configs.get(provider,{}).get("api_key","")
+    model=model_overrides.get(provider,"")
+    allow_fallback=st.checkbox("Automatically try another configured provider if this one fails",value=True)
+    if st.button("Test AI connection"):
+        from ai_providers import complete_with_fallback,AIUnavailable
+        try:
+            with st.spinner("Sending a short test request..."):
+                _,used,used_model=complete_with_fallback(provider_configs,provider,
+                    "Reply with exactly: CONNECTION_OK",model_overrides=model_overrides,
+                    allow_fallback=allow_fallback)
+            st.success(f"Connection successful: {used} · {used_model}")
+            st.caption("This test uses a real API request and may consume quota or incur charges under your provider account.")
+        except AIUnavailable as exc: st.error(str(exc))
+    st.caption("Check each provider's pricing, free credits and billing controls. The app cannot prevent provider-side charges.")
     st.divider()
     st.caption(f"Database: {db_path}")
     st.warning("A local SQLite file on ephemeral hosting can be lost after restart. Configure durable private storage before relying on it.")
@@ -64,7 +90,7 @@ with tab_new:
             new_pid=db.create_project(name.strip(),topic.strip(),audience.strip(),purpose.strip())
             st.success(f"Created project #{new_pid}. Select it in the Active project list after the page refreshes.")
             try:
-                plan=build_plan(topic,audience,purpose,provider.lower() if provider!="None (manual/basic)" else None,api_key or None,model or None)
+                plan=build_plan(topic,audience,purpose,provider if provider!="none" else None,api_key or None,model or None)
                 db.save_checkpoint(new_pid,"research_plan","Initial research plan created",plan)
                 st.json(plan)
             except Exception as exc: st.error(f"Project created, but plan generation failed: {exc}")
@@ -123,13 +149,13 @@ if pid:
                 st.warning("This is a placeholder draft generator, not full book writing.")
                 try: st.write(f"Created {draft_chapters(db,pid)} working chapter drafts.")
                 except Exception as exc: st.error(str(exc))
-            if provider!="None (manual/basic)" and api_key:
+            if provider!="none" and any(c.get("api_key") for c in provider_configs.values()):
                 chosen=st.selectbox("Chapter for AI-assisted drafting",[(c["id"],f"{c['number']}. {c['title']}") for c in chapters],format_func=lambda x:x[1])
                 if st.button("Generate evidence-bounded AI chapter draft"):
                     try:
                         from ai_writer import draft_chapter_with_ai
                         with st.spinner("Drafting from stored evidence only..."):
-                            draft=draft_chapter_with_ai(db,pid,chosen[0],provider.lower(),api_key,model or None)
+                            draft=draft_chapter_with_ai(db,pid,chosen[0],provider,api_key,model or None,provider_configs,allow_fallback)
                         st.markdown(draft)
                         st.warning("AI output is an unverified draft. Check every factual statement against its original source.")
                     except Exception as exc: st.error(f"AI drafting failed: {exc}")
@@ -137,7 +163,7 @@ if pid:
                     try:
                         from ai_writer import draft_all_chapters_with_ai
                         with st.spinner("Drafting the book chapter by chapter and saving each checkpoint..."):
-                            completed=draft_all_chapters_with_ai(db,pid,provider.lower(),api_key,model or None)
+                            completed=draft_all_chapters_with_ai(db,pid,provider,api_key,model or None,provider_configs,allow_fallback)
                         st.success(f"Drafted {len(completed)} chapters. Review all citations and research gaps before export.")
                         st.json(completed)
                     except Exception as exc: st.error(f"Full-book drafting stopped: {exc}")
@@ -150,14 +176,14 @@ if pid:
         st.subheader("Potential conflict flags"); st.json(report["review_flags"])
         st.subheader("Research coverage"); st.json(completeness_report(plan,findings,report["source_count"]))
         st.caption("Coverage matching is heuristic triage, not proof of completeness or accuracy.")
-        if provider!="None (manual/basic)" and api_key and st.button("AI critique of evidence"):
+        if provider!="none" and any(c.get("api_key") for c in provider_configs.values()) and st.button("AI critique of evidence"):
             try:
                 from ai_providers import complete
                 compact=[{"id":f["id"],"claim":f["claim"],"detail":f["detail"],"source":f["url"]} for f in findings[:120]]
                 prompt="Identify unsupported claims, gaps, conflicts, stale information and further research questions. Do not claim to have opened or verified the source URLs.\n"+json.dumps({"plan":plan,"findings":compact},ensure_ascii=False)
                 with st.spinner("Reviewing evidence..."):
-                    critique=complete(provider.lower(),api_key,prompt,model or None)
-                st.markdown(critique); db.save_checkpoint(pid,"ai_evidence_critique","AI critique generated",{"provider":provider,"model":model,"critique":critique})
+                    critique,used_provider,used_model=complete_with_fallback(provider_configs,provider,prompt,model_overrides=model_overrides,allow_fallback=allow_fallback)
+                st.markdown(critique); db.save_checkpoint(pid,"ai_evidence_critique","AI critique generated",{"provider":used_provider,"model":used_model,"critique":critique})
             except Exception as exc: st.error(f"AI review failed: {exc}")
         st.divider()
         st.subheader("Visual evidence and screenshots")
