@@ -495,6 +495,15 @@ if all_projects:
 else:
     st.caption("No active project yet · Start by telling Yobrix what you want to create.")
 
+active_pid=st.session_state.get("yobrix_active_project")
+if st.session_state.get("yobrix_loaded_project") != active_pid:
+    if active_pid:
+        saved_chat=db.rows("SELECT role,content FROM chat_messages WHERE project_id=? ORDER BY id ASC",(active_pid,))
+        st.session_state.yobrix_messages=[{"role":m["role"],"content":m["content"]} for m in saved_chat[-100:]]
+    else:
+        st.session_state.yobrix_messages=[]
+    st.session_state.yobrix_loaded_project=active_pid
+
 if not st.session_state.yobrix_messages:
     st.session_state.yobrix_messages=[{"role":"assistant","content":"Hi, I'm **Yobrix**. 😎 What would you like to research or turn into an ebook? Say **'Start a new project'** and I'll ask you for the details one at a time."}]
 
