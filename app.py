@@ -773,7 +773,14 @@ if project_for_activity:
                 elif latest["status"]=="completed":
                     try: result=json.loads(latest.get("result_json") or "{}")
                     except Exception: result={}
-                    st.success(f"Research pass completed · {result.get('processed',0)} sources processed · {result.get('failed',0)} failed")
+                    collab=result.get("model_collaboration",{}) or {}
+                    outline=result.get("outline",{}) or {}
+                    roles=", ".join(collab.get("completed_roles",[])) or collab.get("status","not run")
+                    st.success(
+                        f"Research completed · {result.get('processed',0)} sources processed · "
+                        f"{result.get('failed',0)} failed · model review: {roles} · "
+                        f"outline: {outline.get('chapter_count',0)} chapters"
+                    )
                 elif latest["status"]=="failed":
                     st.error("Research job failed: "+str(latest.get("error") or "No error detail saved"))
             else:
