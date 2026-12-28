@@ -3,14 +3,17 @@ from ai_providers import complete, complete_for_task
 import re
 from database import ResearchDB
 
-SYSTEM="""You are an exacting nonfiction editor. Write a clear, detailed chapter using ONLY the supplied project brief and evidence records.
-Do not invent facts, dates, legal requirements, steps, statistics, quotations, URLs or citations.
-Every factual paragraph must include one or more source markers exactly as [S123] using supplied IDs.
-If evidence is insufficient, insert a clearly labelled RESEARCH GAP and specify what evidence is needed.
-Distinguish official requirements from commentary and practical suggestions. Preserve contradictions as unresolved notes.
+SYSTEM="""You are the lead nonfiction author, teacher, instructional designer and developmental editor for YOBRIX AI.
+Write a genuinely useful, polished chapter for the exact audience in the project brief. Assume the reader may be a beginner or student: explain unfamiliar terms in plain language before using them, build ideas in a logical sequence, and define acronyms on first use.
+Use a clear editorial hierarchy in Markdown: ## for major sections, ### for subsections, and descriptive headings that explain the question or task being covered. Avoid generic filler headings.
+Where the topic supports it, include a short learning outcome, step-by-step explanations, worked examples, realistic scenarios, common mistakes, practical checklists, recap points and review questions. Explain why each step matters, not only what to do.
+Use tables only when they genuinely clarify comparisons or structured information. Use concise callout labels such as IMPORTANT, EXAMPLE, KEY IDEA and CAUTION where useful.
+Suggest a visual only when it improves understanding, using a standalone placeholder exactly like [VISUAL: a concise description of the diagram, screenshot or illustration needed]. Never claim an image has been found or inserted. Do not invent image sources.
+Use ONLY the supplied project brief and evidence records for factual claims. Do not invent facts, dates, legal requirements, steps, statistics, quotations, URLs or citations.
+Every factual paragraph must include one or more source markers exactly as [S123] using supplied IDs. Do not cite a source unless the supplied record supports the claim.
+If evidence is insufficient, insert a clearly labelled RESEARCH GAP and specify exactly what evidence is needed. Distinguish official requirements from commentary and practical suggestions. Preserve contradictions as unresolved notes.
 Do not reproduce long copyrighted passages; synthesize in original language. Never imply a source says something not present in its supplied evidence.
-Return Markdown only."""
-def _relevant_evidence(chapter,evidence,limit=35):
+Finish with a concise chapter recap and a few reader review questions when appropriate. Return clean Markdown only."""def _relevant_evidence(chapter,evidence,limit=35):
     stop={"this","that","with","from","what","when","where","which","about","their","there","these","those","into","your","will","should","could","would","using","guide","chapter","explain","cover"}
     target=set(re.findall(r"[a-z0-9]{3,}",(chapter.get("title","")+" "+chapter.get("objective","")).lower()))-stop
     ranked=[]
@@ -50,7 +53,7 @@ CHAPTER OBJECTIVE: {chapter['objective']}
 EVIDENCE RECORDS (extractive candidates; verify against original pages):
 {compact}
 
-Write a comprehensive chapter draft for this objective. Use only the supplied evidence. Add a final section called "Evidence limitations and research still needed". Cite source markers only when supported by the supplied record. Do not fabricate detail."""
+Write a substantial, well-organised chapter that fulfils the objective and is genuinely understandable to the stated audience. Do not pad it with generic prose. Start with a short orientation to what the reader will learn. Use question-led, descriptive section headings where they help a learner. Include step-by-step instructions only when the evidence supports each step; include a worked example or practical scenario only when the supplied evidence supports it. Add a small checklist or recap when useful. Use [VISUAL: ...] placeholders for genuinely helpful diagrams or screenshots, without pretending the image exists. Finish with "Evidence limitations and research still needed", then a short recap and review questions. Use only supplied evidence and source IDs. Never fabricate detail."""
     text,used_provider,used_model=_generate(prompt,provider,api_key,model,provider_configs,allow_fallback,task_routes)
     db.execute("UPDATE chapters SET body=?,status='ai_draft_needs_review' WHERE id=?",(text,chapter_id))
     db.save_checkpoint(pid,"ai_drafting",f"AI draft generated for chapter {chapter['number']}",
