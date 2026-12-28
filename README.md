@@ -1,6 +1,6 @@
-# Research-first E-book Studio
+# Yobrix AI
 
-A private, single-user Streamlit workspace for researching topics, preserving research memory and producing temporary e-book exports. The Streamlit dashboard is the only intended user interface.
+Yobrix AI is a private, single-user Streamlit workspace for researching topics, preserving research memory and producing temporary e-book exports. The dashboard uses the Yobrix AI neon technology identity and is the only intended user interface.
 
 ## Current implementation status
 
