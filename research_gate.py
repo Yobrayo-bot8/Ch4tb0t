@@ -1,7 +1,7 @@
 """Transparent pre-drafting gate. Metrics are triage, never proof of factual completeness."""
 def assess(db,pid,plan):
  sources=db.rows("SELECT source_type,status FROM sources WHERE project_id=?",(pid,))
- processed=[s for s in sources if s["status"]=="processed"]
+ processed=[s for s in sources if s["status"]=="processed" and s["source_type"]!="user_screenshot"]
  types=sorted({s["source_type"] for s in processed})
  findings=db.rows("SELECT id,claim,detail FROM findings WHERE project_id=?",(pid,))
  from research_plan import completeness_report
