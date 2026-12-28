@@ -14,6 +14,7 @@ from cleanup import cleanup
 from research_gate import assess
 from ai_providers import DEFAULT_TASK_ROUTES,DEFAULT_OPENROUTER_POOL
 from visual_workflow import sync_visual_requests, attach_upload_to_request
+from manuscript_ingest import ingest_manuscript
 
 st.set_page_config(page_title="Yobrix AI",page_icon="✨",layout="wide")
 
@@ -376,19 +377,41 @@ def queue_project_research(project):
 
 def save_chat_uploads(files, caption="User-provided screenshot"):
     project=current_project()
-    if not project: return "Start a project before attaching screenshots so I can file them correctly."
+    if not project: return "Start a project before attaching files so I can file them correctly."
     folder=Path("data")/"visual_evidence"/str(project["id"])
     folder.mkdir(parents=True,exist_ok=True)
-    count=0
+    image_count=0
+    manuscript_results=[]
+    skipped=[]
     for item in files or []:
-        if item.size>8*1024*1024: continue
+        if item.size>15*1024*1024:
+            skipped.append(item.name+" (over 15 MB)")
+            continue
         suffix=Path(item.name).suffix.lower()
-        if suffix not in {".png",".jpg",".jpeg",".webp"}: continue
-        target=folder/(uuid.uuid4().hex+suffix)
-        target.write_bytes(item.getvalue())
-        attach_upload_to_request(db,project["id"],item.name,str(target),caption)
-        count+=1
-    return f"Saved {count} screenshot(s) to **{project['name']}**. I can use them as project visuals and evidence; please tell me what each one demonstrates if the context isn't obvious."
+        if suffix in {".png",".jpg",".jpeg",".webp"}:
+            target=folder/(uuid.uuid4().hex+suffix)
+            target.write_bytes(item.getvalue())
+            attach_upload_to_request(db,project["id"],item.name,str(target),caption)
+            image_count+=1
+        elif suffix in {".pdf",".docx",".txt",".md",".markdown"}:
+            try:
+                result=ingest_manuscript(db,project["id"],item.name,item.getvalue())
+                manuscript_results.append(result)
+            except Exception as exc:
+                skipped.append(item.name+" ("+str(exc)[:180]+")")
+        else:
+            skipped.append(item.name+" (unsupported format)")
+    parts=[]
+    if image_count:
+        parts.append(f"Saved **{image_count} screenshot/image(s)** and associated them with the most relevant outstanding visual request where possible.")
+    if manuscript_results:
+        sections=sum(len(item["sections"]) for item in manuscript_results)
+        parts.append(f"Imported **{len(manuscript_results)} manuscript file(s)** with {sections} section(s). The text is now available for chapter-by-chapter review, gap detection and revision.")
+    if skipped:
+        parts.append("Not imported: "+", ".join(skipped[:6])+".")
+    if not parts:
+        return "I couldn't import any of those files. Use PNG/JPG/WEBP for screenshots or PDF/DOCX/TXT/MD for manuscript drafts."
+    return " ".join(parts)+" Tell me what you want changed, or ask me to review the imported draft for missing sections, unsupported claims and visuals."
 
 def handle_chat(user_text):
     text=user_text.strip()
@@ -859,7 +882,7 @@ for path in st.session_state.yobrix_exports:
                            mime="application/pdf",key="download_"+file.name)
 
 chat_value=st.chat_input("Message Yobrix…",accept_file="multiple",
-    file_type=["png","jpg","jpeg","webp"])
+    file_type=["png","jpg","jpeg","webp","pdf","docx","txt","md"])
 if chat_value:
     prompt=(chat_value.text or "").strip()
     attached=list(chat_value.files or [])
