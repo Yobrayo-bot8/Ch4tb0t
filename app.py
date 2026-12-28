@@ -390,8 +390,33 @@ def save_chat_uploads(files, caption="User-provided screenshot"):
         suffix=Path(item.name).suffix.lower()
         if suffix in {".png",".jpg",".jpeg",".webp"}:
             target=folder/(uuid.uuid4().hex+suffix)
-            target.write_bytes(item.getvalue())
-            attach_upload_to_request(db,project["id"],item.name,str(target),caption)
+            image_bytes=item.getvalue()
+            target.write_bytes(image_bytes)
+            visual_caption=caption
+            try:
+                from ai_providers import complete_image_for_task
+                mime={".png":"image/png",".jpg":"image/jpeg",".jpeg":"image/jpeg",".webp":"image/webp"}.get(suffix,"image/png")
+                visual_prompt=(
+                    "Inspect this user-provided screenshot for an instructional ebook. Describe the visible page/app, "
+                    "important controls and labels, the likely purpose of the screen, and the exact visual details "
+                    "that can safely be referenced in a step-by-step explanation. Do not guess invisible actions, "
+                    "current live status, or hidden information. Do not repeat personal identifiers, account numbers, "
+                    "email addresses, phone numbers, passwords or other private values. If context is needed, say so. "
+                    "User context: "+str(caption)[:1200]
+                )
+                visual_result,visual_provider,visual_model=complete_image_for_task(
+                    "visual_analysis",provider_configs,visual_prompt,image_bytes,mime,
+                    preferred_provider=provider if provider!="none" else "openrouter",
+                    task_routes=task_routes
+                )
+                visual_caption=(str(caption)+"\\nVisual analysis ("+visual_provider+" · "+visual_model+"): "+visual_result)[:4000]
+                db.save_checkpoint(project["id"],"visual_analysis",
+                    f"Uploaded screenshot analysed using {visual_provider} · {visual_model}",
+                    {"filename":item.name,"provider":visual_provider,"model":visual_model,"analysis":visual_result})
+                db.log(project["id"],f"Visual model analysed user screenshot {item.name} using {visual_provider} · {visual_model}.")
+            except Exception as exc:
+                db.log(project["id"],f"Screenshot saved without model visual analysis: {exc}","warning")
+            attach_upload_to_request(db,project["id"],item.name,str(target),visual_caption)
             image_count+=1
         elif suffix in {".pdf",".docx",".txt",".md",".markdown"}:
             try:
