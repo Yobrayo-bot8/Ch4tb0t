@@ -183,6 +183,11 @@ def create_adaptive_outline(db: ResearchDB, pid: int):
                if name in {"openai", "gemini", "aimlapi", "openrouter"} and isinstance(value, dict)}
     if not any(str(value.get("api_key", "")).strip() for value in configs.values()):
         return create_outline(db, pid)
+    existing_chapters = db.rows(
+        "SELECT number,title,body,status FROM chapters WHERE project_id=? ORDER BY number", (pid,))
+    if any(str(item.get("body", "")).strip() for item in existing_chapters):
+        db.log(pid, "Preserved existing author-written chapter content; adaptive outline was not allowed to overwrite it.")
+        return existing_chapters
     routes = settings.get("_task_routes", {}) if isinstance(settings.get("_task_routes", {}), dict) else {}
     sources = db.rows("SELECT id,title,url,source_type,published_at,summary FROM sources WHERE project_id=? AND status='processed' ORDER BY id LIMIT 35", (pid,))
     findings = db.rows("SELECT id,source_id,claim,detail FROM findings WHERE project_id=? ORDER BY id LIMIT 100", (pid,))
