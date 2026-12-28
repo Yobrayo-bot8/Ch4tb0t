@@ -397,6 +397,43 @@ def handle_chat(user_text):
     low=re.sub(r"\bcontine\b|\bcontinoue\b","continue",low)
     wizard=st.session_state.get("yobrix_wizard")
 
+    # Accept complete natural-language briefs without requiring the old wizard.
+    # A full brief is stored verbatim as purpose so assumptions and constraints survive.
+    brief_intent = bool(re.search(
+        r"^(?:please\\s+)?(?:create|make|write|develop|prepare|produce|build)\\b", low
+    )) and bool(re.search(r"\\b(ebook|e-book|book|guide|handbook)\\b", low))
+    if brief_intent:
+        topic_match = re.search(
+            r"\\b(?:guide|handbook|ebook|e-book|book)\\s+(?:about|on|to|for)\\s+(.+?)(?:[.!?]\\s|$)",
+            text, re.I
+        )
+        if not topic_match:
+            topic_match = re.search(r"\\babout\\s+(.+?)(?:[.!?]\\s|$)", text, re.I)
+        extracted_topic = topic_match.group(1).strip(" .,:;!?") if topic_match else ""
+        if extracted_topic:
+            topic = extracted_topic[:220]
+            name = f"Comprehensive Guide to {topic}"
+            audience = "Complete beginners; refined from the brief where specified"
+            pid = db.create_project(name, topic, audience, text)
+            st.session_state.yobrix_active_project = pid
+            st.session_state.yobrix_wizard = None
+            project = db.project(pid)
+            try:
+                job = queue_project_research(project)
+                assistant_reply(
+                    f"I've interpreted your brief and created **{name}**.\\n\\n"
+                    f"- **Topic:** {topic}\\n- **Audience:** {audience}\\n"
+                    f"- **Research job:** #{job}\\n\\n"
+                    "Research will run first. Once usable sources are extracted, YOBRIX will automatically "
+                    "run independent model synthesis and quality-review roles against the same saved evidence. "
+                    "Their findings will be stored as review material; they do not replace source verification."
+                )
+            except Exception as exc:
+                assistant_reply(f"Your brief is saved as **{name}**, but I couldn't queue research: {exc}.")
+            return
+        assistant_reply("I can start that book in one go. What is the exact topic or subject the guide should cover?")
+        return
+
     # A detailed project brief should be accepted in one turn, even if an older
     # step-by-step wizard is still waiting for a title/topic answer.
     if wizard and len(text) > 220:
