@@ -20,6 +20,17 @@ def complete(provider: str, api_key: str, prompt: str, model: str | None = None,
             instructions=system, input=prompt
         )
         return response.output_text.strip()
+    if provider == "groq":
+        try:
+            from openai import OpenAI
+        except ImportError as e: raise AIUnavailable("Install the openai package.") from e
+        client=OpenAI(api_key=api_key,base_url="https://api.groq.com/openai/v1")
+        response=client.chat.completions.create(
+            model=model or os.getenv("GROQ_MODEL","llama-3.3-70b-versatile"),
+            messages=[{"role":"system","content":system},{"role":"user","content":prompt}],
+            temperature=0.2
+        )
+        return (response.choices[0].message.content or "").strip()
     if provider == "gemini":
         try:
             from google import genai
