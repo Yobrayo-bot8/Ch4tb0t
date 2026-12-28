@@ -52,6 +52,19 @@ class EngineTests(unittest.TestCase):
             with self.subTest(topic=topic):
                 self.assertEqual(classify_niche(topic), expected)
 
+    def test_persistent_job_queue_and_recovery(self):
+        job_id = self.db.enqueue_job(self.pid, payload={"query": "test"})
+        claimed = self.db.claim_job()
+        self.assertEqual(claimed["id"], job_id)
+        self.assertEqual(claimed["status"], "running")
+        self.db.recover_interrupted_jobs()
+        self.assertEqual(self.db.job(job_id)["status"], "queued")
+        claimed_again = self.db.claim_job()
+        self.assertEqual(claimed_again["id"], job_id)
+        self.db.finish_job(job_id, {"processed": 3})
+        self.assertEqual(self.db.job(job_id)["status"], "completed")
+        self.assertIn('"processed": 3', self.db.job(job_id)["result_json"])
+
     def test_outline_changes_by_niche_and_stays_eight_chapters(self):
         _, tech = select_outline("Python programming guide")
         _, farm = select_outline("Poultry farming handbook")
