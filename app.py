@@ -96,6 +96,53 @@ input, textarea, [data-baseweb="select"] > div {
 hr { border-color: rgba(143, 180, 235, .14); }
 [data-testid="stStatusWidget"] { background: rgba(15, 23, 42, .8); }
 footer { visibility: hidden; }
+/* YOBRIX conversation layout: distinct sides, restrained composer */
+[data-testid="stChatMessage"]{
+  display:flex!important;
+  width:fit-content!important;
+  max-width:min(86%,760px)!important;
+  margin-top:9px!important;
+  margin-bottom:13px!important;
+  padding:15px 17px!important;
+  border:1px solid rgba(135,166,220,.17)!important;
+  border-radius:19px!important;
+  background:linear-gradient(145deg,rgba(22,31,54,.94),rgba(12,19,37,.96))!important;
+  box-shadow:0 10px 26px rgba(0,0,0,.16),inset 0 1px 0 rgba(255,255,255,.035)!important;
+}
+[data-testid="stChatMessage"]:has([data-testid="chatAvatarIcon-assistant"]){
+  margin-left:0!important;margin-right:auto!important;
+  border-top-left-radius:7px!important;
+}
+[data-testid="stChatMessage"]:has([data-testid="chatAvatarIcon-user"]){
+  margin-left:auto!important;margin-right:0!important;
+  flex-direction:row-reverse!important;
+  border-color:rgba(59,174,204,.25)!important;
+  background:linear-gradient(145deg,rgba(20,48,67,.96),rgba(14,31,49,.96))!important;
+  border-top-right-radius:7px!important;
+}
+[data-testid="stChatMessage"] [data-testid="stMarkdownContainer"]{
+  font-size:15px!important;line-height:1.72!important;color:#e8effb!important;
+}
+[data-testid="stChatMessage"] [data-testid="stMarkdownContainer"] p{margin-bottom:.72rem!important}
+[data-testid="stChatMessage"] [data-testid="stMarkdownContainer"] h1{font-size:1.42rem!important;color:#f4f8ff!important}
+[data-testid="stChatMessage"] [data-testid="stMarkdownContainer"] h2{font-size:1.2rem!important;color:#70d7ed!important}
+[data-testid="stChatMessage"] [data-testid="stMarkdownContainer"] h3{font-size:1.06rem!important;color:#b8a1ff!important}
+[data-testid="stChatInput"]{
+  border:1px solid rgba(132,161,211,.25)!important;
+  border-radius:20px!important;background:rgba(13,20,38,.96)!important;
+  box-shadow:0 10px 30px rgba(0,0,0,.2)!important;
+}
+[data-testid="stChatInput"] textarea{
+  background:transparent!important;border:0!important;box-shadow:none!important;
+  font-size:15px!important;line-height:1.5!important;
+}
+[data-testid="stChatInputSubmitButton"]{display:none!important}
+[data-testid="stChatInput"] button[aria-label*="Send"]{display:none!important}
+@media(max-width:700px){
+  [data-testid="stChatMessage"]{max-width:91%!important;padding:12px 13px!important}
+  [data-testid="stChatMessage"] [data-testid="stMarkdownContainer"]{font-size:14px!important;line-height:1.65!important}
+}
+
 @media (max-width: 700px) {
   [data-testid="stAppViewContainer"] > .main .block-container { padding: 1rem .8rem 3rem; }
   h1 { font-size: 1.8rem; }
@@ -650,9 +697,17 @@ if project_for_activity:
             events.sort(key=lambda x:x[1],reverse=True)
             if events:
                 with st.expander("View research timeline",expanded=bool(active_job)):
-                    for kind,when,message,level in events[:10]:
-                        icon="●" if kind=="log" else "◆"
-                        st.markdown(f"**{icon} {when}**  {message}")
+                    for kind,when,message,level in events[:20]:
+                        icon="↳" if kind=="log" else "◇"
+                        tone={"error":"#ff8585","warning":"#f4c56a"}.get(level,"#a9c7dd")
+                        st.markdown(
+                            f'<div style="display:flex;gap:10px;padding:9px 10px;margin:5px 0;'
+                            f'border-left:2px solid {tone};background:rgba(16,27,48,.55);'
+                            f'border-radius:0 10px 10px 0">'
+                            f'<span style="color:{tone};font-weight:800">{icon}</span>'
+                            f'<div><div style="font-size:10px;color:#8498b7;letter-spacing:.7px">{when} · {kind.upper()}</div>'
+                            f'<div style="font-size:13px;line-height:1.55;color:#e0eafa">{message}</div></div></div>',
+                            unsafe_allow_html=True)
             if active_job:
                 st.caption("This panel updates while the worker runs. You can continue chatting while it works.")
     render_live_activity()
