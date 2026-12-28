@@ -114,23 +114,33 @@ def build_pdf(dest, project, chapters, sources, visuals):
                 items=[ListItem(Paragraph(inline(x[2:].strip()),s["YBody"]),bulletColor=teal)
                     for x in block.splitlines() if x.startswith(("- ","* "))]
                 story.append(ListFlowable(items,bulletType="bullet",leftIndent=16,bulletFontSize=6,spaceAfter=8))
-            elif block.lower().startswith(("research gap:","evidence limitation:","important:","[visual:")):
-                label="VISUAL PLACEMENT" if block.lower().startswith("[visual:") else "EDITORIAL NOTE"
-                story.append(Paragraph("<b>"+label+"</b><br/>"+inline(block),s["YCallout"]))
+            elif block.lower().startswith("[visual:"):
+                description=re.sub(r"^\\[visual:\\s*|\\]$", "", block, flags=re.I).strip()
+                target_words=set(re.findall(r"[a-z0-9]{3,}",description.lower()))
+                ranked=[]
+                for visual in visuals:
+                    caption=(visual.get("caption") or visual.get("filename") or "").strip()
+                    caption_words=set(re.findall(r"[a-z0-9]{3,}",caption.lower()))
+                    score=len(target_words & caption_words)
+                    path=Path(visual.get("file_path",""))
+                    if score and path.is_file():
+                        ranked.append((score,visual,path))
+                if ranked:
+                    _,visual,path=max(ranked,key=lambda item:item[0])
+                    try:
+                        with PILImage.open(path) as im: w,h=im.size
+                        scale=min(145*mm/max(w,1),88*mm/max(h,1),1)
+                        story += [Paragraph("<b>VISUAL GUIDE</b>",s["YNote"]),
+                            Image(str(path),width=w*scale,height=h*scale),
+                            Paragraph(escape(visual.get("caption") or visual.get("filename") or description),s["YNote"])]
+                    except Exception:
+                        story.append(Paragraph("<b>SCREENSHOT NEEDED</b><br/>"+inline(description),s["YCallout"]))
+                else:
+                    story.append(Paragraph("<b>SCREENSHOT OR DIAGRAM NEEDED</b><br/>"+inline(description)+
+                        "<br/>No matching user-provided visual is attached yet. Add the requested image to this project before final publication.",s["YCallout"]))
+            elif block.lower().startswith(("research gap:","evidence limitation:","important:")):
+                story.append(Paragraph("<b>EDITORIAL NOTE</b><br/>"+inline(block),s["YCallout"]))
             else: story.append(Paragraph(inline(block),s["YBody"]))
-        # Match user-supplied image captions to chapter keywords for contextual placement.
-        chapter_words=set(re.findall(r"[a-z]{4,}",chapter["title"].lower()))
-        for visual in visuals:
-            caption=(visual.get("caption") or visual.get("filename") or "").strip()
-            words=set(re.findall(r"[a-z]{4,}",caption.lower()))
-            path=Path(visual["file_path"])
-            if chapter_words & words and path.is_file():
-                try:
-                    with PILImage.open(path) as im: w,h=im.size
-                    scale=min(145*mm/max(w,1),88*mm/max(h,1),1)
-                    story += [Spacer(1,5),Image(str(path),width=w*scale,height=h*scale),
-                        Paragraph(escape(caption),s["YNote"])]
-                except Exception: pass
 
     if chapters:
         story += [PageBreak(),Paragraph("Topic index",s["YChapter"]),
