@@ -397,6 +397,29 @@ def handle_chat(user_text):
     low=re.sub(r"\bcontine\b|\bcontinoue\b","continue",low)
     wizard=st.session_state.get("yobrix_wizard")
 
+    # A detailed project brief should be accepted in one turn, even if an older
+    # step-by-step wizard is still waiting for a title/topic answer.
+    if wizard and wizard.get("step") == "title" and len(text) > 220:
+        bold_topics=re.findall(r"\\*\\*(.+?)\\*\\*", text)
+        topic_match=re.search(r"(?:guide to|about|on)\\s+([^.!?\\n]+)", text, re.I)
+        extracted_topic=(bold_topics[0].strip(" *") if bold_topics else
+                         (topic_match.group(1).strip(" *") if topic_match else ""))
+        if extracted_topic and any(term in low for term in ("ebook","e-book","book","guide","research")):
+            topic=extracted_topic
+            name=f"Beginner's Guide to {topic}"
+            audience="Complete beginners and students"
+            purpose=text
+            pid=db.create_project(name,topic,audience,purpose)
+            st.session_state.yobrix_active_project=pid
+            st.session_state.yobrix_wizard=None
+            project=db.project(pid)
+            try:
+                job=queue_project_research(project)
+                assistant_reply(f"I understood your full brief and created **{name}** without making you repeat its details.\\n\\n- **Topic:** {topic}\\n- **Audience:** {audience}\\n- **Research job:** #{job}\\n\\nI've queued the initial research plan. The activity feed should report real discoveries, extracted sources and connector errors; I won't label an empty pass as successful.")
+            except Exception as exc:
+                assistant_reply(f"Your brief has been saved as **{name}**, but the first research job could not be queued: {exc}. I have not claimed research has started.")
+            return
+
     if wizard:
         field=wizard["step"]
         if field=="title":
