@@ -1,36 +1,47 @@
 """Private single-user Streamlit interface for the research/e-book engine."""
 from __future__ import annotations
-import os, json
+import os,json,hmac
 from pathlib import Path
 import streamlit as st
 from database import ResearchDB
 from researcher import research_project
-from writer import create_outline, draft_chapters
+from writer import create_outline,draft_chapters
 from analyzer import analyze
 from verifier import verify
 from publisher import publish
-from research_plan import build_plan, completeness_report
-from ai_providers import AIUnavailable
+from research_plan import build_plan,completeness_report
 
-st.set_page_config(page_title="Research-first E-book Studio", page_icon="📚", layout="wide")
+st.set_page_config(page_title="Research-first E-book Studio",page_icon="📚",layout="wide")
+password=os.getenv("APP_PASSWORD") or st.secrets.get("APP_PASSWORD","")
+if not password:
+    st.error("Access is locked. Configure APP_PASSWORD in the hosting environment/secrets before running this app.")
+    st.stop()
+if not st.session_state.get("authenticated",False):
+    with st.form("login"):
+        supplied=st.text_input("Private workspace password",type="password")
+        login=st.form_submit_button("Unlock workspace")
+    if login and hmac.compare_digest(supplied,password):
+        st.session_state["authenticated"]=True
+        st.rerun()
+    elif login: st.error("Incorrect password.")
+    st.stop()
+
 st.title("📚 Research-first E-book Studio")
 st.caption("Private single-user workspace · Evidence first, writing second")
 db_path=os.getenv("RESEARCH_DB_PATH","data/research_memory.sqlite3")
 db=ResearchDB(db_path); db.init()
-
 with st.sidebar:
     st.subheader("AI provider")
     provider=st.selectbox("Provider",["None (manual/basic)","OpenAI","Gemini"])
-    api_key=st.text_input("API key (session only)",type="password",help="Not saved in the project database. For deployment, environment secrets are preferable.")
+    api_key=st.text_input("API key (session only)",type="password",help="Not written to the project database.")
     model=st.text_input("Model override (optional)",placeholder="Use provider default")
-    st.caption("API usage may cost money. Free quotas and model availability depend on the provider and account.")
+    st.caption("API usage may cost money. Provider quotas and model availability vary.")
     st.divider()
-    st.caption(f"Research database: {db_path}")
-    st.warning("On ephemeral hosting, this database may be lost after a restart. Configure durable private storage before relying on it.")
+    st.caption(f"Database: {db_path}")
+    st.warning("A local SQLite file on ephemeral hosting can be lost after restart. Configure durable private storage before relying on it.")
 
 projects=db.rows("SELECT id,name,topic,status FROM projects ORDER BY id DESC")
 tab_new,tab_work,tab_review,tab_publish=st.tabs(["New project","Research workspace","Evidence & quality","Export"])
-
 with tab_new:
     st.subheader("Create a research project")
     with st.form("new_project"):
@@ -42,88 +53,91 @@ with tab_new:
     if submitted:
         if not name.strip() or not topic.strip(): st.error("A title and topic are required.")
         else:
-            pid=db.create_project(name.strip(),topic.strip(),audience.strip(),purpose.strip())
-            st.session_state["pid"]=pid
-            st.success(f"Created project #{pid}.")
+            new_pid=db.create_project(name.strip(),topic.strip(),audience.strip(),purpose.strip())
+            st.success(f"Created project #{new_pid}. Select it in the Active project list after the page refreshes.")
             try:
-                plan=build_plan(topic,audience,purpose,
-                    provider.lower() if provider!="None (manual/basic)" else None,
-                    api_key or None,model or None)
-                db.save_checkpoint(pid,"research_plan","Initial research plan created",plan)
+                plan=build_plan(topic,audience,purpose,provider.lower() if provider!="None (manual/basic)" else None,api_key or None,model or None)
+                db.save_checkpoint(new_pid,"research_plan","Initial research plan created",plan)
                 st.json(plan)
-            except Exception as e: st.error(f"Project created, but plan generation failed: {e}")
+            except Exception as exc: st.error(f"Project created, but plan generation failed: {exc}")
 
 if projects:
     labels={f"#{p['id']} · {p['name']}":p["id"] for p in projects}
-    selected=st.selectbox("Active project",list(labels),index=0)
-    pid=labels[selected]; st.session_state["pid"]=pid
-else:
-    pid=None
+    selected=st.selectbox("Active project",list(labels))
+    pid=labels[selected]
+else: pid=None
 
 if pid:
     project=db.project(pid)
+    cp=db.row("SELECT data_json FROM checkpoints WHERE project_id=? AND stage='research_plan' ORDER BY id DESC LIMIT 1",(pid,))
+    plan=json.loads(cp["data_json"]) if cp else build_plan(project["topic"],project["audience"],project["purpose"])
     with tab_work:
-        st.subheader(project["name"])
-        st.write(project["topic"])
-        cp=db.row("SELECT data_json FROM checkpoints WHERE project_id=? AND stage='research_plan' ORDER BY id DESC LIMIT 1",(pid,))
-        plan=json.loads(cp["data_json"]) if cp else build_plan(project["topic"],project["audience"],project["purpose"])
-        st.markdown("**Research plan**")
-        st.json(plan)
+        st.subheader(project["name"]); st.write(project["topic"])
+        st.markdown("**Research plan**"); st.json(plan)
         st.markdown("**Research sources**")
-        urls_text=st.text_area("Add known public URLs (one per line)",height=100)
-        limit=st.slider("Discovery results per query",5,40,15,5)
-        if st.button("Run / continue source research",type="primary"):
-            with st.spinner("Discovering and extracting public sources. This can take time; keep this page open for this run."):
-                try:
-                    urls=[u.strip() for u in urls_text.splitlines() if u.strip()]
-                    result=research_project(db,pid,project["topic"],urls or None,limit=limit)
-                    st.success(f"Run finished: {result}")
-                except Exception as e: st.error(f"Research run stopped: {e}")
-        st.info("Current baseline research runs synchronously. Saved source records/checkpoints remain, but a true background worker and automatic retry queue are still future implementation work.")
+        urls_text=st.text_area("Known public URLs (one per line)",height=90)
+        limit=st.slider("Search results per research question",5,30,15,5)
+        if st.button("Run / continue research",type="primary"):
+            try:
+                urls=[u.strip() for u in urls_text.splitlines() if u.strip()]
+                questions=plan.get("questions",[])
+                queries=[f"{project['topic']} {q.get('question','')}" for q in questions if isinstance(q,dict)]
+                with st.spinner("Researching multiple questions and extracting accessible public sources. Keep this page open during this run."):
+                    result=research_project(db,pid,project["topic"],urls or None,limit=limit,queries=queries or None)
+                st.success(f"Research run completed: {result}")
+            except Exception as exc: st.error(f"Research run stopped: {exc}")
+        st.info("This version saves processed sources and checkpoints, and skips already processed URLs. It still runs synchronously; a durable background worker, automatic retry scheduler and true multi-session job resumption remain to be built.")
         status=db.status(pid)
         c1,c2,c3=st.columns(3); c1.metric("Sources",status["sources_count"]); c2.metric("Findings",status["findings_count"]); c3.metric("Checkpoints",status["checkpoints_count"])
         st.dataframe(db.rows("SELECT id,title,url,status,error FROM sources WHERE project_id=? ORDER BY id DESC",(pid,)),use_container_width=True)
-        if st.button("Create / refresh chapter outline"): 
-            create_outline(db,pid); st.success("Outline saved.")
-        chapters=db.rows("SELECT number,title,objective,status FROM chapters WHERE project_id=? ORDER BY number",(pid,))
-        if chapters: st.dataframe(chapters,use_container_width=True)
-        if st.button("Draft working chapters"):
-            st.warning("This uses the current evidence-template writer, not full AI book drafting. Do not treat the output as publication-ready.")
-            try: st.write(f"Drafted {draft_chapters(db,pid)} chapters.")
-            except Exception as e: st.error(str(e))
+        if st.button("Create / refresh chapter outline"): create_outline(db,pid); st.success("Outline saved.")
+        chapters=db.rows("SELECT id,number,title,objective,status FROM chapters WHERE project_id=? ORDER BY number",(pid,))
+        if chapters:
+            st.dataframe(chapters,use_container_width=True)
+            if st.button("Create basic evidence-template drafts"):
+                st.warning("This is a placeholder draft generator, not full book writing.")
+                try: st.write(f"Created {draft_chapters(db,pid)} working chapter drafts.")
+                except Exception as exc: st.error(str(exc))
+            if provider!="None (manual/basic)" and api_key:
+                chosen=st.selectbox("Chapter for AI-assisted drafting",[(c["id"],f"{c['number']}. {c['title']}") for c in chapters],format_func=lambda x:x[1])
+                if st.button("Generate evidence-bounded AI chapter draft"):
+                    try:
+                        from ai_writer import draft_chapter_with_ai
+                        with st.spinner("Drafting from stored evidence only..."):
+                            draft=draft_chapter_with_ai(db,pid,chosen[0],provider.lower(),api_key,model or None)
+                        st.markdown(draft)
+                        st.warning("AI output is an unverified draft. Check every factual statement against its original source.")
+                    except Exception as exc: st.error(f"AI drafting failed: {exc}")
 
     with tab_review:
-        findings=db.rows("SELECT f.id,f.claim,f.detail,f.confidence,s.title source_title,s.url FROM findings f LEFT JOIN sources s ON s.id=f.source_id WHERE f.project_id=? ORDER BY f.id DESC",(pid,))
+        findings=db.rows("SELECT f.id,f.source_id,f.claim,f.detail,f.confidence,s.title source_title,s.url FROM findings f LEFT JOIN sources s ON s.id=f.source_id WHERE f.project_id=? ORDER BY f.id DESC",(pid,))
         report=analyze(db,pid)
-        st.metric("Extracted findings",len(findings))
+        st.metric("Extracted evidence candidates",len(findings))
         st.subheader("Evidence findings"); st.dataframe(findings,use_container_width=True)
-        st.subheader("Potential review flags"); st.json(report["review_flags"])
-        st.subheader("Research coverage")
-        st.json(completeness_report(plan,findings,report["source_count"]))
-        st.caption("Coverage matching is a heuristic. Human and AI claim-level review still needs implementation and testing.")
-        if provider!="None (manual/basic)" and api_key and st.button("AI critique of current evidence"):
+        st.subheader("Potential conflict flags"); st.json(report["review_flags"])
+        st.subheader("Research coverage"); st.json(completeness_report(plan,findings,report["source_count"]))
+        st.caption("Coverage matching is heuristic triage, not proof of completeness or accuracy.")
+        if provider!="None (manual/basic)" and api_key and st.button("AI critique of evidence"):
             try:
                 from ai_providers import complete
-                compact=[{"id":f["id"],"claim":f["claim"],"detail":f["detail"],"source":f["url"]} for f in findings[:100]]
-                prompt="Critically review this research evidence. Identify unsupported claims, missing topics, possible conflicts, stale facts and next research questions. Do not assert that sources were independently verified. Return structured headings.\n"+json.dumps({"plan":plan,"findings":compact},ensure_ascii=False)
-                with st.spinner("Asking the selected model to critique evidence..."):
+                compact=[{"id":f["id"],"claim":f["claim"],"detail":f["detail"],"source":f["url"]} for f in findings[:120]]
+                prompt="Identify unsupported claims, gaps, conflicts, stale information and further research questions. Do not claim to have opened or verified the source URLs.\n"+json.dumps({"plan":plan,"findings":compact},ensure_ascii=False)
+                with st.spinner("Reviewing evidence..."):
                     critique=complete(provider.lower(),api_key,prompt,model or None)
-                st.markdown(critique)
-                db.save_checkpoint(pid,"ai_evidence_critique","AI critique generated",{"provider":provider,"model":model,"critique":critique})
-            except Exception as e: st.error(f"AI review failed: {e}")
-        st.subheader("Verification")
-        st.json(verify(db,pid))
+                st.markdown(critique); db.save_checkpoint(pid,"ai_evidence_critique","AI critique generated",{"provider":provider,"model":model,"critique":critique})
+            except Exception as exc: st.error(f"AI review failed: {exc}")
+        st.subheader("Structural verification"); st.json(verify(db,pid))
 
     with tab_publish:
-        st.warning("Do not publish until research gaps, conflicts, citations and current facts have been reviewed. The current writer is only a working-draft generator.")
+        st.warning("Only export after reviewing research gaps, conflicts, citations and current facts. Current QA does not prove factual accuracy.")
         formats=st.multiselect("Formats",["pdf","docx","epub","md"],default=["pdf"])
         if st.button("Generate temporary export"):
             try:
                 paths=publish(db,pid,formats)
                 for path in paths:
-                    p=Path(path)
-                    st.download_button(f"Download {p.name}",p.read_bytes(),file_name=p.name)
-                st.info("Exports are currently retained in the output folder until cleanup. Automatic deletion immediately after download is not implemented yet.")
-            except Exception as e: st.error(f"Export failed: {e}")
+                    file=Path(path)
+                    st.download_button(f"Download {file.name}",file.read_bytes(),file_name=file.name)
+                st.info("Files remain in output/ until the cleanup task removes expired files. Immediate deletion after download is not implemented.")
+            except Exception as exc: st.error(f"Export failed: {exc}")
 else:
     st.info("Create a project to begin.")
