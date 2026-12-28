@@ -651,26 +651,45 @@ def handle_chat(user_text):
     if project:
         try:
             if provider!="none" and any(c.get("api_key") for c in provider_configs.values()):
-                context={"project":{k:project.get(k) for k in ("name","topic","audience","purpose","status")},
-                         "status":db.status(project["id"]),
-                         "latest_jobs":[{k:j.get(k) for k in ("kind","status","error")} for j in db.list_jobs(project["id"],3)]}
-                prompt=("You are YOBRIX AI, a specialist research, instructional-design, and ebook-publishing agent. "
-                    "Your sole product purpose is to turn a user's topic or brief into a thoroughly researched, accurate, "
-                    "beginner-friendly, professionally structured ebook. You are not a generic chatbot. "
-                    "Interpret ordinary language and complete briefs; never make users repeat information already supplied. "
-                    "For practical topics, identify the real-world learner journey and organise it into clear sequential steps "
-                    "(where to go, what to select, what information or documents are needed, what happens next, common errors, "
-                    "and how to confirm completion), but only state steps supported by current evidence. "
-                    "Prefer primary official sources for laws, government services, fees, eligibility, and procedures; "
-                    "use reputable secondary sources and accessible video transcripts for explanation and context. "
-                    "Separate verified facts, dated guidance, opinions, and unresolved research gaps. "
-                    "The application can queue research, inspect saved project status, gate evidence review, draft chapters, "
-                    "and export a PDF. Never claim an action happened unless the application did it. "
-                    "Never invent browsing, source names, URLs, citations, extracted evidence, or progress. "
-                    "When a project exists, use its context and move it toward research, evidence review, drafting, and publication. "
-                    "Ask only one genuinely necessary question; otherwise make sensible assumptions and state them. "
-                    "Use a warm, clear, conversational voice.\\n"
-                    f"Project context: {json.dumps(context,ensure_ascii=False)}\\nUser: {text}")
+                context={
+                    "project":{k:project.get(k) for k in ("name","topic","audience","purpose","status")},
+                    "status":db.status(project["id"]),
+                    "latest_jobs":[{k:j.get(k) for k in ("kind","status","error","result_json")} for j in db.list_jobs(project["id"],3)],
+                    "chapters":db.rows("SELECT number,title,objective,status,substr(body,1,5000) body FROM chapters WHERE project_id=? ORDER BY number",(project["id"],)),
+                    "sources":db.rows("SELECT id,title,url,source_type,status,published_at,accessed_at,summary,substr(excerpt,1,1400) excerpt,error FROM sources WHERE project_id=? ORDER BY id DESC LIMIT 35",(project["id"],)),
+                    "findings":db.rows("SELECT id,source_id,claim,detail,source_url,confidence,evidence FROM findings WHERE project_id=? ORDER BY id DESC LIMIT 100",(project["id"],)),
+                    "pending_tasks":db.rows("SELECT id,title,notes,status FROM tasks WHERE project_id=? AND status='pending' ORDER BY id",(project["id"],)),
+                    "visuals":db.rows("SELECT id,filename,caption,source_url FROM visual_evidence WHERE project_id=? ORDER BY id DESC LIMIT 25",(project["id"],)),
+                    "latest_checkpoints":db.rows("SELECT stage,message,data_json,created_at FROM checkpoints WHERE project_id=? ORDER BY id DESC LIMIT 15",(project["id"],))
+                }
+                prompt=("You are YOBRIX AI: the user's collaborative research partner, nonfiction author, teacher, "
+                    "instructional designer, visual-planning assistant and developmental editor. You are not a generic chatbot. "
+                    "Understand rough natural-language requests, partial ideas, existing manuscripts and corrections. "
+                    "When the user says they have started writing, inspect the supplied chapter drafts and saved research "
+                    "before replying: identify what is already covered, what is missing, which claims lack evidence, what "
+                    "should be moved or rewritten, and what visual would make a step understandable. Do not ask them to repeat "
+                    "information already present in project context. "
+                    "Design a real learning journey for the stated learner: prerequisites, concepts, tools/materials where "
+                    "relevant, staged instructions, why each step matters, worked examples, practice, expected results, "
+                    "troubleshooting, safety/limitations, checklists, recap and further learning. Adapt the structure to the "
+                    "subject: a practical registration guide is not structured like a swimming course or a television-building guide. "
+                    "For current procedures, search and extract from official primary sources, reputable independent sites, "
+                    "documentation, reports and accessible public YouTube transcripts. Use the saved source records as the "
+                    "only proof of what was actually researched. Link to useful source pages by their exact saved URLs; "
+                    "identify source type and dates. Recommend further sites only as recommendations, never as sources already checked. "
+                    "Separate sourced facts, dated guidance, examples, interpretations and unresolved gaps. Never invent "
+                    "screenshots, page layouts, arrows, source URLs, citations, current fees or interface steps. "
+                    "When a real interface screenshot is needed, describe the exact website, page, screen and visible control "
+                    "the user should capture; tell them to hide private details. Use [VISUAL: precise visual description] "
+                    "markers in draft content. When a user uploads an image, use any saved vision-analysis checkpoint and "
+                    "connect the screenshot to the relevant chapter/request. For diagrams, describe the elements and flow clearly. "
+                    "When reviewing a partial book, be specific and constructive: quote chapter titles or section names, "
+                    "give exact additions and explain why they improve learning. Do not praise completeness without checking. "
+                    "Do not claim an action, search, extraction, screenshot or export happened unless the application recorded it. "
+                    "Ask only one essential question; otherwise make sensible assumptions and say what they are. Speak naturally, "
+                    "warmly and collaboratively, but keep factual work rigorous. "
+                    "Project context (saved evidence, drafts, sources, visual requests and checkpoints): "
+                    + json.dumps(context,ensure_ascii=False,default=str) + "\\nUSER MESSAGE: " + text)
                 answer,_,_=complete_with_fallback(provider_configs,provider,prompt,
                     model_overrides=model_overrides,allow_fallback=allow_fallback)
                 assistant_reply(answer)
@@ -883,6 +902,31 @@ if project_for_activity:
             specialist = [item for item in checkpoints
                           if str(item.get("stage","")).startswith("model_collaboration_")
                           and item.get("stage") not in {"model_collaboration_started","model_collaboration_result"}]
+            source_records=db.rows(
+                "SELECT id,title,url,source_type,status,published_at,accessed_at,error FROM sources "
+                "WHERE project_id=? ORDER BY id DESC LIMIT 60",(pid,))
+            if source_records:
+                with st.expander(f"🔎 Research library · {len(source_records)} latest source records", expanded=False):
+                    for source in reversed(source_records):
+                        label=source.get("title") or source.get("url") or "Untitled source"
+                        st.markdown(
+                            f"**[S{source['id']}] {label}** · {source.get('source_type','source')} · "
+                            f"{source.get('status','unknown')}"
+                        )
+                        if source.get("url","").startswith(("http://","https://")):
+                            st.markdown(source["url"])
+                        if source.get("published_at"):
+                            st.caption("Published: "+str(source["published_at"])+" · Accessed: "+str(source.get("accessed_at","")))
+                        if source.get("error"):
+                            st.caption("Extraction note: "+str(source["error"])[:350])
+            pending_tasks=db.rows(
+                "SELECT id,title,notes,status FROM tasks WHERE project_id=? AND status='pending' ORDER BY id",(pid,))
+            visual_tasks=[item for item in pending_tasks if item.get("title","").startswith("Visual needed:")]
+            if visual_tasks:
+                with st.expander(f"📸 Visuals requested · {len(visual_tasks)} pending", expanded=True):
+                    for item in visual_tasks:
+                        st.markdown("**"+item["title"]+"**")
+                        st.caption(item.get("notes",""))
             if specialist:
                 with st.expander("🧠 Specialist model findings", expanded=False):
                     for item in reversed(specialist):
