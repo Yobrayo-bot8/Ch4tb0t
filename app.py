@@ -471,6 +471,26 @@ def handle_chat(user_text):
 
 st.markdown("""
 <style>
+/* Chat composer attachment control and more legible editorial message rhythm */
+[data-testid="stChatInput"] [data-testid="stChatInputSubmitButton"]{
+  background:linear-gradient(135deg,#1bbbd5,#8062ee)!important;
+  border:1px solid rgba(125,220,255,.55)!important;border-radius:13px!important;
+}
+[data-testid="stChatInput"] [data-testid="stChatInputTextArea"]{
+  min-height:54px!important;padding-top:13px!important;
+}
+[data-testid="stChatMessage"] [data-testid="stMarkdownContainer"] h1,
+[data-testid="stChatMessage"] [data-testid="stMarkdownContainer"] h2,
+[data-testid="stChatMessage"] [data-testid="stMarkdownContainer"] h3{
+  color:#8feaff!important;letter-spacing:-.02em;margin-top:1.1em;
+}
+[data-testid="stChatMessage"] [data-testid="stMarkdownContainer"] code{
+  color:#9ce8ff;background:rgba(71,130,180,.17);padding:2px 5px;border-radius:5px;
+}
+[data-testid="stChatMessage"] [data-testid="stMarkdownContainer"] blockquote{
+  border-left:3px solid #4bd5e9;padding-left:13px;color:#c7d8ed;
+}
+
 /* YOBRIX premium conversation workspace */
 .yb-hero{position:relative;overflow:hidden;padding:25px 28px;margin:4px 0 20px;
 border:1px solid rgba(126,190,255,.22);border-radius:26px;
@@ -551,14 +571,50 @@ for message in st.session_state.yobrix_messages:
         st.markdown('<div style="font-size:10px;letter-spacing:1.7px;font-weight:800;color:#78dff2;margin-bottom:7px">YOBRIX AI</div>' if is_yobrix else '<div style="font-size:10px;letter-spacing:1.7px;font-weight:800;color:#7fc9df;margin-bottom:7px">YOU</div>',unsafe_allow_html=True)
         st.markdown(message["content"])
 
-with st.expander("＋ Add screenshots",expanded=False):
-    st.caption("Attach screenshots or reference images to the active project. PNG, JPG and WEBP; maximum 8 MB each.")
-    upload_files=st.file_uploader("Choose images",type=["png","jpg","jpeg","webp"],accept_multiple_files=True,key="yobrix_chat_upload")
-    upload_caption=st.text_input("What should Yobrix know about these images? (optional)",key="yobrix_upload_caption")
-    if st.button("Attach to this project",disabled=not upload_files):
-        result=save_chat_uploads(upload_files,upload_caption or "User-provided screenshot")
-        assistant_reply(result)
-        st.rerun()
+# Live activity panel: real worker events and saved checkpoints, not simulated typing.
+project_for_activity=current_project()
+if project_for_activity:
+    @st.fragment(run_every=4)
+    def render_live_activity():
+        pid=project_for_activity["id"]
+        jobs=db.list_jobs(pid,3)
+        latest=jobs[0] if jobs else None
+        logs=db.rows("SELECT message,level,created_at FROM logs WHERE project_id=? ORDER BY id DESC LIMIT 8",(pid,))
+        checkpoints=db.rows("SELECT stage,message,created_at FROM checkpoints WHERE project_id=? ORDER BY id DESC LIMIT 6",(pid,))
+        active_job=latest and latest["status"] in {"queued","running"}
+        with st.container(border=True):
+            top=st.columns([3,1])
+            top[0].markdown("**⚡ YOBRIX WORK ACTIVITY**")
+            top[1].caption("LIVE · 4s refresh")
+            if latest:
+                state=latest["status"].upper()
+                top[0].caption(f"Research job #{latest['id']} · {state}")
+                if latest["status"]=="running":
+                    st.progress(0.62,text="Research worker is processing sources. Exact progress is shown in the event log below.")
+                elif latest["status"]=="queued":
+                    st.info("Research is queued and waiting for the background worker.")
+                elif latest["status"]=="completed":
+                    try: result=json.loads(latest.get("result_json") or "{}")
+                    except Exception: result={}
+                    st.success(f"Research pass completed · {result.get('processed',0)} sources processed · {result.get('failed',0)} failed")
+                elif latest["status"]=="failed":
+                    st.error("Research job failed: "+str(latest.get("error") or "No error detail saved"))
+            else:
+                st.caption("No research job has been started for this project yet.")
+            events=[]
+            for item in logs:
+                events.append(("log",item.get("created_at",""),item.get("message",""),item.get("level","info")))
+            for item in checkpoints:
+                events.append(("checkpoint",item.get("created_at",""),item.get("message",""),"info"))
+            events.sort(key=lambda x:x[1],reverse=True)
+            if events:
+                with st.expander("View research timeline",expanded=bool(active_job)):
+                    for kind,when,message,level in events[:10]:
+                        icon="●" if kind=="log" else "◆"
+                        st.markdown(f"**{icon} {when}**  {message}")
+            if active_job:
+                st.caption("This panel updates while the worker runs. You can continue chatting while it works.")
+    render_live_activity()
 
 for path in st.session_state.yobrix_exports:
     file=Path(path)
@@ -566,7 +622,18 @@ for path in st.session_state.yobrix_exports:
         st.download_button("⬇ Download finished PDF",file.read_bytes(),file_name=file.name,
                            mime="application/pdf",key="download_"+file.name)
 
-if prompt:=st.chat_input("Message Yobrix…"):
-    chat_save("user",prompt)
-    handle_chat(prompt)
+chat_value=st.chat_input("Message Yobrix…",accept_file="multiple",
+    file_type=["png","jpg","jpeg","webp"])
+if chat_value:
+    prompt=(chat_value.text or "").strip()
+    attached=list(chat_value.files or [])
+    if prompt:
+        chat_save("user",prompt)
+    if attached:
+        upload_result=save_chat_uploads(attached,"Image attached in the conversation")
+        assistant_reply(upload_result)
+    if prompt:
+        handle_chat(prompt)
+    elif attached:
+        assistant_reply("I've attached those images to the active project. Tell me what you want me to inspect or use them for.")
     st.rerun()
