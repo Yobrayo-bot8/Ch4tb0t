@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any
@@ -156,12 +157,12 @@ def collaborate_after_research(db: ResearchDB, project_id: int) -> dict[str, Any
         if item["role"] != "independent_quality_review":
             continue
         match = __import__("re").search(
-            r"FOLLOW[- ]UP RESEARCH QUERIES\\s*:?\\s*(.*?)(?:\\n[A-Z][A-Z /_-]{3,}:|\\Z)",
-            item["output"], __import__("re")..I | __import__("re")..S
+            r"FOLLOW[- ]UP RESEARCH QUERIES\s*:?\s*(.*?)(?:\n[A-Z][A-Z /_-]{3,}:|\Z)",
+            item["output"], re.I | re.S
         )
         if match:
             for line in match.group(1).splitlines():
-                query = __import__("re").sub(r"^\\s*(?:[-*•]|\\d+[.)])\\s*", "", line).strip()
+                query = re.sub(r"^\s*(?:[-*•]|\d+[.)])\s*", "", line).strip()
                 query = query.strip(" \\t-")
                 if len(query) >= 12 and query.lower() != "none":
                     followups.append(query[:240])
