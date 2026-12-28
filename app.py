@@ -1,6 +1,6 @@
 """Private single-user Streamlit interface for the research/e-book engine."""
 from __future__ import annotations
-import os,json,hmac
+import os,json,hmac,uuid
 from pathlib import Path
 import streamlit as st
 from database import ResearchDB
@@ -129,6 +129,32 @@ if pid:
                     critique=complete(provider.lower(),api_key,prompt,model or None)
                 st.markdown(critique); db.save_checkpoint(pid,"ai_evidence_critique","AI critique generated",{"provider":provider,"model":model,"critique":critique})
             except Exception as exc: st.error(f"AI review failed: {exc}")
+        st.divider()
+        st.subheader("Visual evidence and screenshots")
+        st.caption("Upload genuine screenshots you are allowed to use. The app keeps the image with this private research project; do not upload passwords, personal IDs or private account information.")
+        uploaded=st.file_uploader("Add screenshots or reference images",type=["png","jpg","jpeg","webp"],accept_multiple_files=True)
+        visual_caption=st.text_input("What does this screenshot show?")
+        visual_url=st.text_input("Public page URL shown (optional)")
+        if uploaded and st.button("Save visual evidence"):
+            folder=Path("data")/"visual_evidence"/str(pid)
+            folder.mkdir(parents=True,exist_ok=True)
+            saved=0
+            for item in uploaded:
+                if item.size>8*1024*1024:
+                    st.warning(item.name+" is over the 8 MB limit and was skipped.");continue
+                suffix=Path(item.name).suffix.lower()
+                filename=uuid.uuid4().hex+suffix
+                target=folder/filename
+                target.write_bytes(item.getvalue())
+                db.add_visual(pid,item.name,str(target),visual_caption,visual_url)
+                saved+=1
+            st.success(f"Saved {saved} visual evidence file(s).")
+        visuals=db.list_visuals(pid)
+        for visual in visuals:
+            file=Path(visual["file_path"])
+            if file.exists():
+                st.image(str(file),caption=(visual["caption"] or visual["filename"]),use_container_width=True)
+                if visual["source_url"]:st.caption(visual["source_url"])
         st.subheader("Structural verification"); st.json(verify(db,pid))
 
     with tab_publish:
