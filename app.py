@@ -12,7 +12,10 @@ from publisher import publish
 from research_plan import build_plan,completeness_report
 
 st.set_page_config(page_title="Research-first E-book Studio",page_icon="📚",layout="wide")
-try:\n    password=os.getenv("APP_PASSWORD") or st.secrets["APP_PASSWORD"]\nexcept Exception:\n    password=os.getenv("APP_PASSWORD","")
+try:
+    password=os.getenv("APP_PASSWORD") or st.secrets["APP_PASSWORD"]
+except Exception:
+    password=os.getenv("APP_PASSWORD","")
 if not password:
     st.error("Access is locked. Configure APP_PASSWORD in the hosting environment/secrets before running this app.")
     st.stop()
