@@ -53,10 +53,17 @@ def research_project(db:ResearchDB,pid:int,query:str,urls=None,limit=12,queries=
     db.project(pid)
     search_queries=list(dict.fromkeys(q.strip() for q in (queries or [query]) if q and q.strip()))
     candidates=[]
+    errors=[]
     for url in urls or []:
+        lower=url.lower().split("?")[0]
+        if lower.endswith((".rss",".xml")) or "/feed" in lower or "rss" in lower:
+            try:
+                from rss_research import read_feed
+                candidates.extend(read_feed(url,limit=40))
+            except Exception as exc:errors.append("RSS feed "+url+": "+str(exc))
+            continue
         item=normalize({"url":url,"title":url})
         if item:candidates.append(item)
-    errors=[]
     for q in search_queries:
         db.log(pid,"Searching across public source connectors: "+q)
         found,connector_errors=discover_all(q,limit,include_academic,include_official,include_video)
