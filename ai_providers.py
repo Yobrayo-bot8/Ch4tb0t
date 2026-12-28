@@ -136,3 +136,66 @@ def complete_for_task(task: str, configs: Mapping[str,Mapping[str,str]], prompt:
     if preferred not in PROVIDER_ENV:
         raise AIUnavailable("Choose and configure an AI provider, or configure OpenRouter for task routing.")
     return complete_with_fallback(configs,preferred,prompt,model_overrides,system,allow_fallback)
+
+
+def complete_image_for_task(task: str, configs: Mapping[str, Mapping[str, str]], prompt: str,
+                            image_bytes: bytes, mime_type: str = "image/png",
+                            preferred_provider: str = "openrouter",
+                            task_routes: Mapping[str, str] | None = None,
+                            timeout: float = 90.0) -> tuple[str, str, str]:
+    """Send an uploaded image to a configured multimodal model for visual inspection."""
+    import base64
+    route_text = (task_routes or {}).get(task)
+    if route_text is None:
+        route_text = "\\n".join(DEFAULT_TASK_ROUTES.get(task, []))
+    models = parse_model_pool(route_text)
+    candidates = []
+    if configured_key("openrouter", (configs.get("openrouter") or {}).get("api_key")):
+        candidates.extend(("openrouter", model) for model in models)
+    if preferred_provider in {"gemini", "openai", "aimlapi"}:
+        cfg = configs.get(preferred_provider) or {}
+        model = str(cfg.get("model", "")).strip()
+        if configured_key(preferred_provider, cfg.get("api_key")) and model:
+            candidates.append((preferred_provider, model))
+    errors = []
+    for provider, model in candidates:
+        try:
+            key = configured_key(provider, (configs.get(provider) or {}).get("api_key"))
+            if provider == "gemini":
+                from google import genai
+                from google.genai import types
+                client = genai.Client(api_key=key, http_options=types.HttpOptions(timeout=int(timeout * 1000)))
+                response = client.models.generate_content(
+                    model=model,
+                    contents=[prompt, types.Part.from_bytes(data=image_bytes, mime_type=mime_type)],
+                    config=types.GenerateContentConfig(temperature=0.1),
+                )
+                result = (response.text or "").strip()
+            else:
+                from openai import OpenAI
+                kwargs: dict[str, Any] = {"api_key": key, "timeout": timeout, "max_retries": 1}
+                if provider in BASE_URLS:
+                    kwargs["base_url"] = BASE_URLS[provider]
+                if provider == "openrouter":
+                    kwargs["default_headers"] = {
+                        "HTTP-Referer": os.getenv("OPENROUTER_SITE_URL", "https://localhost"),
+                        "X-Title": os.getenv("OPENROUTER_APP_NAME", "YOBRIX AI"),
+                    }
+                data_url = "data:" + mime_type + ";base64," + base64.b64encode(image_bytes).decode("ascii")
+                client = OpenAI(**kwargs)
+                response = client.chat.completions.create(
+                    model=model,
+                    messages=[{"role": "system", "content": "Inspect only what is visibly present. Do not infer hidden values or expose personal information."},
+                              {"role": "user", "content": [
+                                  {"type": "text", "text": prompt},
+                                  {"type": "image_url", "image_url": {"url": data_url}},
+                              ]}],
+                    temperature=0.1,
+                )
+                result = (response.choices[0].message.content or "").strip()
+            if result:
+                return result, provider, model
+            errors.append(f"{provider} {model}: empty visual response")
+        except Exception as exc:
+            errors.append(f"{provider} {model}: {exc}")
+    raise AIUnavailable("No configured multimodal model completed the image review. " + "; ".join(errors[:5]))
