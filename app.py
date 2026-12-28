@@ -1,6 +1,6 @@
 """Private single-user Streamlit interface for the research/e-book engine."""
 from __future__ import annotations
-import os,json,hmac,uuid
+import os,json,hmac,uuid,base64
 from pathlib import Path
 import streamlit as st
 from database import ResearchDB
@@ -14,7 +14,20 @@ from cleanup import cleanup
 from research_gate import assess
 from ai_providers import DEFAULT_TASK_ROUTES,DEFAULT_OPENROUTER_POOL
 
-st.set_page_config(page_title="Research-first E-book Studio",page_icon="📚",layout="wide")
+st.set_page_config(page_title="Yobrix AI",page_icon="✨",layout="wide")
+def render_yobrix_brand():
+    logo_path=Path(__file__).parent/"assets"/"yobrix_logo.svg"
+    if logo_path.is_file():
+        encoded=base64.b64encode(logo_path.read_bytes()).decode("ascii")
+        st.markdown(
+            f'<div style="display:flex;align-items:center;gap:18px;padding:4px 0 18px;">'
+            f'<img src="data:image/svg+xml;base64,{encoded}" style="width:min(100%,390px);height:auto;" alt="Yobrix AI">'
+            f'<div style="color:#9ca3af;font-size:13px;letter-spacing:2px;">RESEARCH&nbsp; • &nbsp;CREATE&nbsp; • &nbsp;INNOVATE</div></div>',
+            unsafe_allow_html=True)
+    else:
+        st.markdown("# ✨ YOBRIX AI")
+        st.caption("Research · Create · Innovate")
+render_yobrix_brand()
 try:
     password=os.getenv("APP_PASSWORD") or st.secrets["APP_PASSWORD"]
 except Exception:
@@ -65,15 +78,15 @@ def save_task_routes(routes: dict) -> None:
 
 _saved_ai_settings=load_ai_settings()
 
-st.title("📚 Research-first E-book Studio")
-st.caption("Private single-user workspace · Evidence first, writing second")
+st.title("Yobrix AI")
+st.caption("Your private intelligence workspace · Research first, create with evidence")
 db_path=os.getenv("RESEARCH_DB_PATH","data/research_memory.sqlite3")
 db=ResearchDB(db_path); db.init()
 from research_jobs import start_worker
 start_worker(db_path)
 cleanup(older_than_hours=12)
 with st.sidebar:
-    st.subheader("AI provider control centre")
+    st.subheader("Yobrix AI · Private Settings")
     st.caption("Provider keys and model IDs are saved privately on this server after a successful connection test.")
     provider_labels={"None (manual/basic)":"none","Gemini":"gemini","OpenAI":"openai","AIMLAPI":"aimlapi","OpenRouter":"openrouter"}
     provider_label=st.selectbox("Primary AI provider",list(provider_labels))
