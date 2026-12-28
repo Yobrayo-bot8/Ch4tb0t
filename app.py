@@ -10,6 +10,7 @@ from analyzer import analyze
 from verifier import verify
 from publisher import publish
 from research_plan import build_plan,completeness_report
+from cleanup import cleanup
 
 st.set_page_config(page_title="Research-first E-book Studio",page_icon="📚",layout="wide")
 try:
@@ -33,6 +34,7 @@ st.title("📚 Research-first E-book Studio")
 st.caption("Private single-user workspace · Evidence first, writing second")
 db_path=os.getenv("RESEARCH_DB_PATH","data/research_memory.sqlite3")
 db=ResearchDB(db_path); db.init()
+cleanup(older_than_hours=12)
 with st.sidebar:
     st.subheader("AI provider")
     provider=st.selectbox("Provider",["None (manual/basic)","Groq","Gemini","OpenAI"])
