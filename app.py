@@ -96,51 +96,63 @@ input, textarea, [data-baseweb="select"] > div {
 hr { border-color: rgba(143, 180, 235, .14); }
 [data-testid="stStatusWidget"] { background: rgba(15, 23, 42, .8); }
 footer { visibility: hidden; }
-/* YOBRIX conversation layout: distinct sides, restrained composer */
+/* Executive YOBRIX studio — intentional asymmetric conversation grid */
+:root{
+ --yb-gold:#d8bd82;--yb-gold-soft:rgba(216,189,130,.18);
+ --yb-ice:#dce8f7;--yb-muted:#8292aa;
+}
+.stApp{
+ background:
+ radial-gradient(ellipse at 4% 4%,rgba(37,89,113,.22),transparent 35%),
+ radial-gradient(ellipse at 96% 8%,rgba(111,82,137,.18),transparent 32%),
+ linear-gradient(145deg,#080b12 0%,#101522 52%,#090d16 100%)!important;
+}
+[data-testid="stAppViewContainer"]>.main .block-container{max-width:1180px;padding-top:1.3rem!important}
+.yb-speaker{display:flex;align-items:center;gap:9px;margin:0 0 11px;font-size:9px;font-weight:800;letter-spacing:1.9px}
+.yb-speaker i{font-style:normal;color:#aab9ce;font-weight:500;letter-spacing:1.2px}
+.yb-ai-label{color:var(--yb-gold)}
+.yb-user-label{justify-content:flex-end;color:#a9c8dc}
+.yb-avatar{width:25px;height:25px;display:inline-flex;align-items:center;justify-content:center;border-radius:9px;
+ background:linear-gradient(145deg,#28354b,#151d2d);border:1px solid rgba(216,189,130,.35);color:#f1d9a4;font-size:12px}
 [data-testid="stChatMessage"]{
-  display:flex!important;
-  width:fit-content!important;
-  max-width:min(86%,760px)!important;
-  margin-top:9px!important;
-  margin-bottom:13px!important;
-  padding:15px 17px!important;
-  border:1px solid rgba(135,166,220,.17)!important;
-  border-radius:19px!important;
-  background:linear-gradient(145deg,rgba(22,31,54,.94),rgba(12,19,37,.96))!important;
-  box-shadow:0 10px 26px rgba(0,0,0,.16),inset 0 1px 0 rgba(255,255,255,.035)!important;
+ width:100%!important;max-width:100%!important;min-height:56px;
+ margin:0 0 15px!important;padding:16px 17px!important;
+ border:1px solid rgba(173,190,215,.14)!important;border-radius:17px!important;
+ background:linear-gradient(145deg,rgba(28,37,54,.92),rgba(17,24,38,.96))!important;
+ box-shadow:0 12px 34px rgba(0,0,0,.22),inset 0 1px 0 rgba(255,255,255,.045)!important;
 }
-[data-testid="stChatMessage"]:has([data-testid="chatAvatarIcon-assistant"]){
-  margin-left:0!important;margin-right:auto!important;
-  border-top-left-radius:7px!important;
-}
-[data-testid="stChatMessage"]:has([data-testid="chatAvatarIcon-user"]){
-  margin-left:auto!important;margin-right:0!important;
-  flex-direction:row-reverse!important;
-  border-color:rgba(59,174,204,.25)!important;
-  background:linear-gradient(145deg,rgba(20,48,67,.96),rgba(14,31,49,.96))!important;
-  border-top-right-radius:7px!important;
-}
-[data-testid="stChatMessage"] [data-testid="stMarkdownContainer"]{
-  font-size:15px!important;line-height:1.72!important;color:#e8effb!important;
-}
-[data-testid="stChatMessage"] [data-testid="stMarkdownContainer"] p{margin-bottom:.72rem!important}
-[data-testid="stChatMessage"] [data-testid="stMarkdownContainer"] h1{font-size:1.42rem!important;color:#f4f8ff!important}
-[data-testid="stChatMessage"] [data-testid="stMarkdownContainer"] h2{font-size:1.2rem!important;color:#70d7ed!important}
-[data-testid="stChatMessage"] [data-testid="stMarkdownContainer"] h3{font-size:1.06rem!important;color:#b8a1ff!important}
+.yb-ai-label~[data-testid="stChatMessage"]{border-left:2px solid rgba(216,189,130,.6)!important}
+.yb-user-label~[data-testid="stChatMessage"]{border-right:2px solid rgba(112,177,199,.65)!important}
+[data-testid="stChatMessage"] [data-testid="stMarkdownContainer"]{font-size:14px!important;line-height:1.78!important;color:#e5ebf4!important}
+[data-testid="stChatMessage"] [data-testid="stMarkdownContainer"] p{margin:0 0 .8rem!important}
+[data-testid="stChatMessage"] [data-testid="stMarkdownContainer"] h1{font-size:1.48rem!important;color:#f4e5c2!important}
+[data-testid="stChatMessage"] [data-testid="stMarkdownContainer"] h2{font-size:1.2rem!important;color:#d9bd84!important}
+[data-testid="stChatMessage"] [data-testid="stMarkdownContainer"] h3{font-size:1.05rem!important;color:#9bc8d8!important}
 [data-testid="stChatInput"]{
-  border:1px solid rgba(132,161,211,.25)!important;
-  border-radius:20px!important;background:rgba(13,20,38,.96)!important;
-  box-shadow:0 10px 30px rgba(0,0,0,.2)!important;
+ border:1px solid rgba(216,189,130,.32)!important;border-radius:19px!important;
+ background:linear-gradient(145deg,rgba(24,31,45,.98),rgba(13,19,30,.98))!important;
+ box-shadow:0 14px 38px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.06)!important;
+ padding:5px!important;
 }
-[data-testid="stChatInput"] textarea{
-  background:transparent!important;border:0!important;box-shadow:none!important;
-  font-size:15px!important;line-height:1.5!important;
+[data-testid="stChatInput"] textarea{background:transparent!important;border:0!important;box-shadow:none!important;
+ color:#f0f3f8!important;font-size:15px!important;line-height:1.6!important}
+[data-testid="stChatInput"] textarea::placeholder{color:#8290a5!important}
+[data-testid="stChatInputSubmitButton"],[data-testid="stChatInput"] button[aria-label*="Send"]{
+ display:flex!important;visibility:visible!important;opacity:1!important;
+ background:linear-gradient(145deg,#d9c18e,#a88b58)!important;color:#101722!important;
+ border:1px solid rgba(255,239,199,.45)!important;border-radius:12px!important;
+ box-shadow:0 5px 16px rgba(190,157,95,.2)!important;
 }
-[data-testid="stChatInputSubmitButton"]{display:none!important}
-[data-testid="stChatInput"] button[aria-label*="Send"]{display:none!important}
+[data-testid="stChatInputSubmitButton"] svg{fill:#101722!important;stroke:#101722!important}
+[data-testid="stChatInput"] [data-testid="stFileUploader"]{background:transparent!important;border:0!important;box-shadow:none!important}
+[data-testid="stChatInput"] button[aria-label*="Attach"],[data-testid="stChatInput"] button[aria-label*="file"]{
+ color:#d9c18e!important;background:rgba(216,189,130,.1)!important;border:1px solid rgba(216,189,130,.24)!important}
+[data-testid="stVerticalBlock"]>.stHorizontalBlock{align-items:flex-start}
 @media(max-width:700px){
-  [data-testid="stChatMessage"]{max-width:91%!important;padding:12px 13px!important}
-  [data-testid="stChatMessage"] [data-testid="stMarkdownContainer"]{font-size:14px!important;line-height:1.65!important}
+ [data-testid="stAppViewContainer"]>.main .block-container{padding:.8rem .55rem 2.4rem!important}
+ [data-testid="stChatMessage"]{padding:12px!important}
+ [data-testid="stChatMessage"] [data-testid="stMarkdownContainer"]{font-size:13.5px!important;line-height:1.7!important}
+ .yb-speaker{font-size:8px}
 }
 
 @media (max-width: 700px) {
@@ -655,9 +667,15 @@ if not st.session_state.yobrix_messages:
 
 for message in st.session_state.yobrix_messages:
     is_yobrix=message["role"]=="assistant"
-    with st.chat_message(message["role"],avatar="✨" if is_yobrix else "🧑"):
-        st.markdown('<div style="font-size:10px;letter-spacing:1.7px;font-weight:800;color:#78dff2;margin-bottom:7px">YOBRIX AI</div>' if is_yobrix else '<div style="font-size:10px;letter-spacing:1.7px;font-weight:800;color:#7fc9df;margin-bottom:7px">YOU</div>',unsafe_allow_html=True)
-        st.markdown(message["content"])
+    left,right=st.columns([1,1],gap="small")
+    target=left if is_yobrix else right
+    with target:
+        with st.chat_message(message["role"],avatar="✦" if is_yobrix else "●"):
+            if is_yobrix:
+                st.markdown('<div class="yb-speaker yb-ai-label"><span class="yb-avatar">✦</span><span>YOBRIX <i>INTELLIGENCE</i></span></div>',unsafe_allow_html=True)
+            else:
+                st.markdown('<div class="yb-speaker yb-user-label"><span>YOU</span><span class="yb-avatar">●</span></div>',unsafe_allow_html=True)
+            st.markdown(message["content"])
 
 # Live activity panel: real worker events and saved checkpoints, not simulated typing.
 project_for_activity=current_project()
@@ -667,7 +685,7 @@ if project_for_activity:
         pid=project_for_activity["id"]
         jobs=db.list_jobs(pid,3)
         latest=jobs[0] if jobs else None
-        logs=db.rows("SELECT message,level,created_at FROM logs WHERE project_id=? ORDER BY id DESC LIMIT 8",(pid,))
+        logs=db.rows("SELECT message,level,created_at FROM logs WHERE project_id=? ORDER BY id DESC LIMIT 40",(pid,))
         checkpoints=db.rows("SELECT stage,message,created_at FROM checkpoints WHERE project_id=? ORDER BY id DESC LIMIT 6",(pid,))
         active_job=latest and latest["status"] in {"queued","running"}
         with st.container(border=True):
@@ -694,10 +712,10 @@ if project_for_activity:
                 events.append(("log",item.get("created_at",""),item.get("message",""),item.get("level","info")))
             for item in checkpoints:
                 events.append(("checkpoint",item.get("created_at",""),item.get("message",""),"info"))
-            events.sort(key=lambda x:x[1],reverse=True)
+            events.sort(key=lambda x:x[1])
             if events:
                 with st.expander("View research timeline",expanded=bool(active_job)):
-                    for kind,when,message,level in events[:20]:
+                    for kind,when,message,level in events[-40:]:
                         icon="↳" if kind=="log" else "◇"
                         tone={"error":"#ff8585","warning":"#f4c56a"}.get(level,"#a9c7dd")
                         st.markdown(
