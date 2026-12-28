@@ -18,7 +18,7 @@ class ResearchDB:
  def __init__(self,path=DEFAULT_DB):
   self.path=Path(path); self.path.parent.mkdir(parents=True,exist_ok=True)
  def connect(self):
-  c=sqlite3.connect(self.path); c.row_factory=sqlite3.Row; c.execute("PRAGMA foreign_keys=ON"); return c
+  c=sqlite3.connect(self.path,timeout=30); c.row_factory=sqlite3.Row; c.execute("PRAGMA foreign_keys=ON"); c.execute("PRAGMA journal_mode=WAL"); c.execute("PRAGMA synchronous=NORMAL"); return c
  def initialize(self):
   with self.connect() as c:
    c.executescript(SCHEMA)
