@@ -35,10 +35,11 @@ def research_project(db:ResearchDB,pid:int,query:str,urls=None,limit=12,queries=
     for item in candidates: unique.setdefault(item["url"],item)
     attempted=processed=failed=skipped=0
     for url,item in unique.items():
-        sid=db.add_source(pid,url,item.get("title",""))
-        existing=db.row("SELECT status FROM sources WHERE id=?",(sid,))
+        existing=db.row("SELECT id,status FROM sources WHERE project_id=? AND url=? ORDER BY id DESC LIMIT 1",(pid,url))
         if existing and existing["status"]=="processed":
             skipped+=1; continue
+        sid=existing["id"] if existing else db.add_source(pid,item.get("title",""),url)
+        db.execute("UPDATE sources SET status='processing',error='' WHERE id=?",(sid,))
         attempted+=1
         try:
             doc=extract_url(url); summary=_summary(doc["text"])
