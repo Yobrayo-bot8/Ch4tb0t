@@ -15,6 +15,95 @@ from research_gate import assess
 from ai_providers import DEFAULT_TASK_ROUTES,DEFAULT_OPENROUTER_POOL
 
 st.set_page_config(page_title="Yobrix AI",page_icon="✨",layout="wide")
+
+st.markdown("""
+<style>
+:root {
+  --yb-bg: #070914;
+  --yb-glass: rgba(18, 25, 48, .62);
+  --yb-line: rgba(151, 190, 255, .16);
+  --yb-cyan: #39e7ff;
+  --yb-violet: #a855f7;
+}
+.stApp {
+  background:
+    radial-gradient(ellipse at 12% 0%, rgba(0, 194, 255, .16), transparent 34%),
+    radial-gradient(ellipse at 88% 12%, rgba(139, 61, 255, .16), transparent 32%),
+    radial-gradient(ellipse at 50% 100%, rgba(0, 91, 180, .12), transparent 42%),
+    linear-gradient(145deg, #050711 0%, #0a1020 48%, #080817 100%);
+  color: #edf4ff;
+}
+[data-testid="stHeader"] { background: rgba(5, 8, 20, .48); backdrop-filter: blur(18px); }
+[data-testid="stAppViewContainer"] > .main .block-container {
+  max-width: 1320px; padding-top: 2.1rem; padding-bottom: 4rem;
+}
+[data-testid="stSidebar"] {
+  background: linear-gradient(180deg, rgba(14, 22, 43, .88), rgba(8, 12, 28, .94));
+  border-right: 1px solid var(--yb-line);
+  backdrop-filter: blur(24px);
+}
+[data-testid="stSidebar"] > div:first-child { background: transparent; }
+h1, h2, h3 { letter-spacing: -.035em; color: #f4f8ff; }
+h1 { font-weight: 780; text-shadow: 0 0 34px rgba(40, 190, 255, .18); }
+p, label, .stCaption { color: #bdc9df; }
+[data-testid="stMarkdownContainer"] a { color: #55ddff; }
+[data-testid="stImage"] img {
+  filter: drop-shadow(0 0 22px rgba(0, 188, 255, .18));
+  border-radius: 18px;
+}
+div[data-testid="stVerticalBlockBorderWrapper"],
+div[data-testid="stExpander"],
+div[data-testid="stForm"],
+div[data-testid="stMetric"],
+div[data-testid="stDataFrame"],
+div[data-testid="stFileUploader"] {
+  background: linear-gradient(145deg, rgba(29, 42, 72, .58), rgba(12, 18, 37, .58));
+  border: 1px solid var(--yb-line);
+  border-radius: 20px;
+  box-shadow: 0 14px 42px rgba(0, 0, 0, .22), inset 0 1px 0 rgba(255,255,255,.045);
+  backdrop-filter: blur(22px);
+}
+div[data-testid="stExpander"] { overflow: hidden; }
+div[data-testid="stTabs"] [data-baseweb="tab-list"] {
+  gap: 8px; background: rgba(14, 21, 41, .58); padding: 7px;
+  border: 1px solid var(--yb-line); border-radius: 18px;
+}
+div[data-testid="stTabs"] button[role="tab"] {
+  border-radius: 13px; color: #aebbd3; padding: 9px 16px;
+}
+div[data-testid="stTabs"] button[role="tab"][aria-selected="true"] {
+  color: white; background: linear-gradient(110deg, rgba(0, 190, 255, .22), rgba(153, 70, 255, .22));
+  box-shadow: inset 0 0 0 1px rgba(98, 207, 255, .22);
+}
+.stButton > button, .stFormSubmitButton > button, [data-testid="stDownloadButton"] > button {
+  border: 1px solid rgba(79, 205, 255, .38);
+  border-radius: 14px; color: #f7fbff;
+  background: linear-gradient(110deg, rgba(0, 174, 225, .26), rgba(130, 69, 230, .27));
+  box-shadow: 0 8px 26px rgba(0, 155, 255, .12), inset 0 1px 0 rgba(255,255,255,.12);
+  transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
+}
+.stButton > button:hover, .stFormSubmitButton > button:hover, [data-testid="stDownloadButton"] > button:hover {
+  transform: translateY(-1px); border-color: rgba(79, 220, 255, .72);
+  box-shadow: 0 12px 32px rgba(0, 155, 255, .2);
+}
+input, textarea, [data-baseweb="select"] > div {
+  background: rgba(7, 13, 29, .72) !important;
+  border-color: rgba(139, 171, 220, .22) !important;
+  border-radius: 13px !important; color: #eff6ff !important;
+}
+[data-testid="stMetricValue"] { color: #75eaff; text-shadow: 0 0 18px rgba(0, 210, 255, .2); }
+[data-testid="stAlert"] { border-radius: 16px; backdrop-filter: blur(16px); }
+hr { border-color: rgba(143, 180, 235, .14); }
+[data-testid="stStatusWidget"] { background: rgba(15, 23, 42, .8); }
+footer { visibility: hidden; }
+@media (max-width: 700px) {
+  [data-testid="stAppViewContainer"] > .main .block-container { padding: 1rem .8rem 3rem; }
+  h1 { font-size: 1.8rem; }
+  div[data-testid="stTabs"] [data-baseweb="tab-list"] { overflow-x: auto; }
+}
+</style>
+""", unsafe_allow_html=True)
+
 def render_yobrix_brand():
     assets=Path(__file__).parent/"assets"
     # Prefer the owner's exact PNG logo; keep the vector fallback until it is uploaded.
@@ -84,14 +173,15 @@ def save_task_routes(routes: dict) -> None:
 
 _saved_ai_settings=load_ai_settings()
 
+st.markdown("<div style=\"font-size:11px;letter-spacing:3px;color:#61dfff;font-weight:700;margin-top:4px;\">PRIVATE INTELLIGENCE WORKSPACE</div>",unsafe_allow_html=True)
 st.title("Yobrix AI")
-st.caption("Your private intelligence workspace · Research first, create with evidence")
+st.caption("Research  ·  Think  ·  Create  ·  Innovate")
 db_path=os.getenv("RESEARCH_DB_PATH","data/research_memory.sqlite3")
 db=ResearchDB(db_path); db.init()
 from research_jobs import start_worker
 start_worker(db_path)
 cleanup(older_than_hours=12)
-with st.sidebar:
+with st.sidebar.expander("⚙️ Private Settings",expanded=False):
     st.subheader("Yobrix AI · Private Settings")
     st.caption("Provider keys and model IDs are saved privately on this server after a successful connection test.")
     provider_labels={"None (manual/basic)":"none","Gemini":"gemini","OpenAI":"openai","AIMLAPI":"aimlapi","OpenRouter":"openrouter"}
