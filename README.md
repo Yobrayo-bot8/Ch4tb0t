@@ -14,7 +14,7 @@ Do not describe generated books as thoroughly researched or publication-ready un
 2. Create a virtual environment and install dependencies: `pip install -r requirements.txt`.
 3. Start the interface: `streamlit run app.py`.
 
-The app stores project memory in `data/research_memory.sqlite3` by default. Set `RESEARCH_DB_PATH` to a durable private mounted volume before deployment. Never commit the database, source downloads, screenshots, API keys or exported books.
+Set `APP_PASSWORD` before starting the app; the Streamlit interface blocks access until the password is configured. On local bash: `export APP_PASSWORD='choose-a-long-unique-password'`. For hosted deployment, add `APP_PASSWORD` as a private environment secret. The app stores project memory in `data/research_memory.sqlite3` by default. Set `RESEARCH_DB_PATH` to a durable private mounted volume before deployment. Never commit the database, source downloads, screenshots, API keys or exported books.
 
 ## AI providers
 
