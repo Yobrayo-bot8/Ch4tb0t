@@ -84,6 +84,18 @@ class EngineTests(unittest.TestCase):
             finally:
                 publisher.OUT = original
 
+    def test_outline_roadmap_visual_is_generated(self):
+        from visuals import generate_outline_roadmap
+        chapters = [{"title": "Start here", "objective": "Understand the basics."},
+                    {"title": "Apply the method", "objective": "Follow the practical process."}]
+        with tempfile.TemporaryDirectory() as folder:
+            target = generate_outline_roadmap(chapters, Path(folder) / "roadmap.png")
+            self.assertTrue(target.is_file())
+            from PIL import Image
+            with Image.open(target) as image:
+                self.assertEqual(image.format, "PNG")
+                self.assertGreater(image.width, 1000)
+
     def test_research_plans_adapt_to_niche(self):
         tax = build_plan("KRA iTax guide", "Beginners", "Practical tax filing")
         health = build_plan("Nutrition and wellness", "General readers", "Evidence-based overview")
