@@ -590,7 +590,7 @@ if project_for_activity:
                 state=latest["status"].upper()
                 top[0].caption(f"Research job #{latest['id']} · {state}")
                 if latest["status"]=="running":
-                    st.progress(0.62,text="Research worker is processing sources. Exact progress is shown in the event log below.")
+                    st.info("The background worker is active. Follow the timestamped events below for actual completed steps; no estimated percentage is shown.")
                 elif latest["status"]=="queued":
                     st.info("Research is queued and waiting for the background worker.")
                 elif latest["status"]=="completed":
