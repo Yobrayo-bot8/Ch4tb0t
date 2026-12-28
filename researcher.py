@@ -7,15 +7,9 @@ from extractor import extract_url
 from source_registry import normalize
 
 def discover(query,limit=12):
-    """DuckDuckGo search through DDGS; public search results only."""
-    try: from ddgs import DDGS
-    except ImportError as exc: raise RuntimeError("Install dependencies with pip install -r requirements.txt") from exc
-    out=[]
-    with DDGS() as ddgs:
-        for row in ddgs.text(query,max_results=limit):
-            item=normalize({"url":row.get("href") or row.get("url"),"title":row.get("title",""),"snippet":row.get("body","")})
-            if item:out.append(item)
-    return out
+    """Use the replaceable public-web search connector."""
+    from web_search import search_web
+    return search_web(query, limit)
 
 def _summary(text,max_chars=2400):
     parts=[re.sub(r"\s+"," ",p).strip() for p in re.split(r"(?<=[.!?])\s+|\n+",text) if len(p.strip())>65]
