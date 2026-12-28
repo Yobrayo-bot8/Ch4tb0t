@@ -670,7 +670,7 @@ for message in st.session_state.yobrix_messages:
     left,right=st.columns([1,1],gap="small")
     target=left if is_yobrix else right
     with target:
-        with st.chat_message(message["role"],avatar="✦" if is_yobrix else "●"):
+        with st.chat_message(message["role"], avatar="✨" if is_yobrix else "👤"):
             if is_yobrix:
                 st.markdown('<div class="yb-speaker yb-ai-label"><span class="yb-avatar">✦</span><span>YOBRIX <i>INTELLIGENCE</i></span></div>',unsafe_allow_html=True)
             else:
