@@ -62,3 +62,52 @@ def test_openrouter_model_pool_accepts_comma_separated_ids(monkeypatch):
     configs={"openrouter":{"api_key":"or-key","model":"first, second"}}
     ai_providers.complete_with_fallback(configs,"openrouter","hello",allow_fallback=False)
     assert calls==["first"]
+
+
+def test_task_router_uses_task_specific_openrouter_pool(monkeypatch):
+    calls=[]
+    def fake_complete(provider,key,prompt,model=None,system=""):
+        calls.append((provider,model))
+        return "task result"
+    monkeypatch.setattr(ai_providers,"complete",fake_complete)
+    configs={"openrouter":{"api_key":"or-key","model":"generic-model"}}
+    routes={"chapter_drafting":"writer-primary:free\\nwriter-backup:free"}
+    result,provider,model=ai_providers.complete_for_task(
+        "chapter_drafting",configs,"write a chapter",task_routes=routes,allow_fallback=False)
+    assert result=="task result"
+    assert provider=="openrouter"
+    assert model=="writer-primary:free"
+    assert calls==[("openrouter","writer-primary:free")]
+
+
+def test_task_router_uses_selected_provider_until_openrouter_is_configured(monkeypatch):
+    calls=[]
+    def fake_complete(provider,key,prompt,model=None,system=""):
+        calls.append((provider,model))
+        return "gemini result"
+    monkeypatch.setattr(ai_providers,"complete",fake_complete)
+    configs={"gemini":{"api_key":"g-key","model":"gemini-test"}}
+    result,provider,model=ai_providers.complete_for_task(
+        "research_planning",configs,"plan",preferred_provider="gemini",allow_fallback=False)
+    assert result=="gemini result"
+    assert provider=="gemini"
+    assert model=="gemini-test"
+    assert calls==[("gemini","gemini-test")]
+
+
+def test_task_router_retries_next_model_in_same_task_pool(monkeypatch):
+    calls=[]
+    def fake_complete(provider,key,prompt,model=None,system=""):
+        calls.append(model)
+        if model=="primary:free":
+            raise AIUnavailable("rate limited")
+        return "backup result"
+    monkeypatch.setattr(ai_providers,"complete",fake_complete)
+    configs={"openrouter":{"api_key":"or-key"}}
+    routes={"quality_review":"primary:free\\nbackup:free"}
+    result,provider,model=ai_providers.complete_for_task(
+        "quality_review",configs,"review",task_routes=routes,allow_fallback=False)
+    assert result=="backup result"
+    assert provider=="openrouter"
+    assert model=="backup:free"
+    assert calls==["primary:free","backup:free"]
