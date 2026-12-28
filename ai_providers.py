@@ -9,6 +9,16 @@ class AIUnavailable(RuntimeError):
 PROVIDER_ENV={"openai":"OPENAI_API_KEY","gemini":"GEMINI_API_KEY","aimlapi":"AIMLAPI_API_KEY","openrouter":"OPENROUTER_API_KEY"}
 BASE_URLS={"aimlapi":"https://api.aimlapi.com/v1","openrouter":"https://openrouter.ai/api/v1"}
 DEFAULT_MODELS={"openai":"gpt-4.1-mini","gemini":"gemini-3.5-flash-lite","aimlapi":"","openrouter":""}
+DEFAULT_OPENROUTER_POOL=[
+    "nvidia/nemotron-3-ultra-550b-a55b:free",
+    "nvidia/nemotron-3.5-lightning:free",
+    "nvidia/nemotron-3.5-super-vl:free",
+    "google/gemma-4-31b-it:free",
+    "google/gemma-4-26b-a4b-it:free",
+    "prime-intellect/intellect-4:free",
+    "z-ai/glm-5.3:free",
+    "recursive/flint-v1.1:free",
+]
 
 # Exact OpenRouter IDs supplied by the user. These are candidates, not claims of
 # guaranteed quality, image support, uptime, or permanent free availability.
@@ -34,7 +44,6 @@ DEFAULT_TASK_ROUTES={
     ],
     "visual_analysis": [
         "nvidia/nemotron-3.5-super-vl:free",
-        "nvidia/nemotron-3-nano-omni:free",
     ],
 }
 
