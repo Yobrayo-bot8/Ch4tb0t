@@ -1,7 +1,7 @@
 """Research-question planning and transparent completeness checks."""
 from __future__ import annotations
 import json, re
-from ai_providers import complete
+from ai_providers import complete, complete_with_fallback
 
 BASE_INSTRUCTIONS = """Create a rigorous research plan for a practical nonfiction guide.
 Return JSON only with keys: scope, audience_assumptions, questions, source_strategy,
@@ -10,10 +10,10 @@ Questions must be specific, answerable, non-duplicative and grouped by chapter/t
 Include legal/official, technical, practical, historical/contextual and exception cases
 where relevant. Do not claim research has been performed. Never invent sources."""
 
-def build_plan(topic, audience, purpose, provider=None, api_key=None, model=None):
+def build_plan(topic, audience, purpose, provider=None, api_key=None, model=None, provider_configs=None, allow_fallback=True):
     prompt=f"Topic: {topic}\nAudience: {audience}\nPurpose: {purpose}\nBuild the research plan."
     if provider and api_key:
-        raw=complete(provider,api_key,prompt,model,BASE_INSTRUCTIONS)
+        raw=(complete_with_fallback(provider_configs,provider,prompt,system=BASE_INSTRUCTIONS,allow_fallback=allow_fallback)[0] if provider_configs else complete(provider,api_key,prompt,model,BASE_INSTRUCTIONS))
         try: return json.loads(raw)
         except json.JSONDecodeError:
             match=re.search(r"\{.*\}",raw,re.S)
