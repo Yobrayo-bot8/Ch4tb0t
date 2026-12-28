@@ -41,7 +41,7 @@ with st.sidebar:
     provider=st.selectbox("Provider",["None (manual/basic)","Groq","Gemini"])
     api_key=st.text_input("API key (session only)",type="password",help="Not written to the project database.")
     model=st.text_input("Model override (optional)",placeholder="Use provider default")
-    st.caption("API usage may cost money. Provider quotas and model availability vary.")
+    st.caption("Use only a provider free tier that explicitly shows zero-cost usage. Do not enable billing or paid usage. Free quotas and model availability can change; the app cannot enforce provider-side billing settings.")
     st.divider()
     st.caption(f"Database: {db_path}")
     st.warning("A local SQLite file on ephemeral hosting can be lost after restart. Configure durable private storage before relying on it.")
