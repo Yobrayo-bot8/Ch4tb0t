@@ -13,7 +13,10 @@ Use ONLY the supplied project brief and evidence records for factual claims. Do 
 Every factual paragraph must include one or more source markers exactly as [S123] using supplied IDs. Do not cite a source unless the supplied record supports the claim.
 If evidence is insufficient, insert a clearly labelled RESEARCH GAP and specify exactly what evidence is needed. Distinguish official requirements from commentary and practical suggestions. Preserve contradictions as unresolved notes.
 Do not reproduce long copyrighted passages; synthesize in original language. Never imply a source says something not present in its supplied evidence.
-Finish with a concise chapter recap and a few reader review questions when appropriate. Return clean Markdown only."""def _relevant_evidence(chapter,evidence,limit=35):
+Finish with a concise chapter recap and a few reader review questions when appropriate. Return clean Markdown only."""
+
+
+def _relevant_evidence(chapter,evidence,limit=35):
     stop={"this","that","with","from","what","when","where","which","about","their","there","these","those","into","your","will","should","could","would","using","guide","chapter","explain","cover"}
     target=set(re.findall(r"[a-z0-9]{3,}",(chapter.get("title","")+" "+chapter.get("objective","")).lower()))-stop
     ranked=[]
