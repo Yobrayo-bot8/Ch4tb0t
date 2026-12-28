@@ -9,8 +9,12 @@ import hashlib,re
 USER_AGENT="EbookResearchAssistant/1.0 (respectful public research)"
 class TextExtractor(HTMLParser):
     SKIP={"script","style","noscript","svg","nav","footer","header","form"}
-    def __init__(self): super().__init__(); self.skip=0; self.parts=[]; self.title=[]; self.in_title=False
+    def __init__(self): super().__init__(); self.skip=0; self.parts=[]; self.title=[]; self.in_title=False; self.published_at=None
     def handle_starttag(self,tag,attrs):
+        meta = dict(attrs)
+        key = (meta.get("property") or meta.get("name") or meta.get("itemprop") or "").lower()
+        if key in {"article:published_time", "datepublished", "date", "pubdate", "dc.date"}:
+            self.published_at = meta.get("content") or meta.get("datetime") or self.published_at
         if tag in self.SKIP:self.skip+=1
         if tag=="title":self.in_title=True
     def handle_endtag(self,tag):
@@ -42,12 +46,12 @@ def fetch_url(url,timeout=25,max_bytes=5_000_000):
 
 def extract_url(url):
     data,content_type=fetch_url(url); digest=hashlib.sha256(data).hexdigest()
-    if content_type=="application/pdf" or url.lower().split("?")[0].endswith(".pdf"):
+    published_at=None\n    if content_type=="application/pdf" or url.lower().split("?")[0].endswith(".pdf"):
         try:
             from pypdf import PdfReader
             import io
             reader=PdfReader(io.BytesIO(data)); text="\n".join(p.extract_text() or "" for p in reader.pages)
-            title=reader.metadata.title if reader.metadata and reader.metadata.title else url
+            title=reader.metadata.title if reader.metadata and reader.metadata.title else url\n            published_at=getattr(reader.metadata,"creation_date",None) if reader.metadata else None\n            published_at=str(published_at) if published_at else None
         except ImportError as exc:raise RuntimeError("PDF extraction requires pypdf") from exc
     elif content_type in ("text/plain","text/markdown","application/json","text/csv","application/csv","application/xml","text/xml"):
         text=data.decode("utf-8","replace"); title=url
@@ -70,7 +74,7 @@ def extract_url(url):
         text="\n".join(chunks);title=url
     else:
         parser=TextExtractor(); parser.feed(data.decode("utf-8","replace"))
-        title=" ".join(parser.title).strip() or url; text=" ".join(parser.parts)
+        title=" ".join(parser.title).strip() or url; text=" ".join(parser.parts); published_at=parser.published_at
     text=re.sub(r"[ \t\r]+"," ",text); text=re.sub(r"\n\s*\n+","\n",text).strip()
     if len(text)<150:raise ValueError("Very little readable text found; page may be dynamic or restricted")
-    return {"title":title,"text":text,"hash":digest,"content_type":content_type}
+    return {"title":title,"text":text,"hash":digest,"content_type":content_type,"published_at":published_at}
