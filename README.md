@@ -1,49 +1,69 @@
 # Research-first E-book Studio
 
-A private, single-user Streamlit application for building research projects and producing draft e-books. The interface is Streamlit; this is not a public multi-user API platform.
+A private, single-user Streamlit workspace for researching topics, preserving research memory and producing temporary e-book exports. The Streamlit dashboard is the only intended user interface.
 
-## Current status — prototype, not publication-ready
+## Current implementation status
 
-The repository contains a baseline research/extraction/database/export engine and a first Streamlit interface. The current source discovery and extraction are basic. The chapter writer is a deterministic evidence-template writer, not a full AI book writer. Verification is structural, not a guarantee of factual accuracy. Research runs synchronously. Durable cloud storage and a background worker are not yet configured.
+This is an evolving prototype, not a publication-ready research service.
 
-Do not describe generated books as thoroughly researched or publication-ready until the missing research, verification and persistence milestones are implemented and tested.
+Implemented in the repository:
+- Password-gated Streamlit dashboard.
+- SQLite project memory, source registry, findings, checkpoints, research jobs and compact version metadata.
+- Multi-query discovery connectors for general web search, Crossref metadata, official-source search, YouTube discovery/transcripts, RSS feeds, public documents and bounded same-domain crawling.
+- Public-page and document extraction with access/robots checks; PDF, text, CSV, XML, DOCX and XLSX extraction support.
+- Bounded follow-up research passes and a background worker with a persistent SQLite job queue. Processed sources are skipped on retry; interrupted jobs are re-queued after the app process restarts.
+- Niche-aware research plans and chapter outlines for tax/finance, technology, agriculture, health, education, business, career and travel.
+- Extractive evidence candidates, heuristic conflict/coverage triage and a manual research-review gate.
+- Optional Groq and Gemini model adapters, evidence-bounded single-chapter and checkpointed full-book drafting.
+- User screenshot uploads, OCR text extraction and a generated illustrative chapter-roadmap diagram.
+- PDF, DOCX, EPUB and Markdown export; version metadata is retained while exported files are temporary.
+- Automated unit tests and GitHub Actions checks.
+
+## Important limitations
+
+- Search snippets and extracted sentences are discovery/evidence candidates, not verified facts.
+- The completeness gate and conflict flags are heuristic. The structural verifier checks chapter/source-marker structure; it does not establish factual accuracy or prove citations support each claim.
+- OCR extracts text only. It does not understand the screenshot's visual meaning, confirm that a page is genuine, or prove that displayed information is current.
+- The research worker runs inside the Streamlit process. It is not an independent always-on service. If the host stops the process, active work pauses; saved database records allow queued/interrupted jobs to be retried when the app starts again.
+- A local SQLite database on ephemeral hosting can be lost. Durable private storage must be configured and tested before relying on long-running projects.
+- The app's 12-hour output cleanup runs when the app starts/reruns. It is not an independent scheduled deletion service. Screenshot uploads are retained with the project until a retention/deletion workflow is added.
+- Free AI quotas, provider availability and host limits can change. The app cannot guarantee unlimited free AI or enforce provider-side billing settings.
+- Generated books must be reviewed against original sources before publication.
 
 ## Run locally
 
-1. Install Python 3.11 or newer.
-2. Create a virtual environment and install dependencies: `pip install -r requirements.txt`.
-3. Start the interface: `streamlit run app.py`.
+1. Use Python 3.11 or newer.
+2. Install Python packages: `pip install -r requirements.txt`.
+3. Install Tesseract OCR if screenshot OCR is needed.
+4. Set `APP_PASSWORD` to a long unique password.
+5. Run `streamlit run app.py`.
 
-Set `APP_PASSWORD` before starting the app; the Streamlit interface blocks access until the password is configured. On local bash: `export APP_PASSWORD='choose-a-long-unique-password'`. For hosted deployment, add `APP_PASSWORD` as a private environment secret. The app stores project memory in `data/research_memory.sqlite3` by default. Set `RESEARCH_DB_PATH` to a durable private mounted volume before deployment. Never commit the database, source downloads, screenshots, API keys or exported books.
+The default database path is `data/research_memory.sqlite3`. Set `RESEARCH_DB_PATH` to a durable private mounted volume on a host that supports persistent storage.
 
 ## AI providers
 
-The interface supports optional Groq and Gemini API calls; paid OpenAI is not exposed in the app's zero-cost provider choices for research-plan generation and evidence critique. Enter a key for the current session or configure secrets/environment variables in the host. API calls may incur charges. Keys are not stored in the research database. Model output is assistance, not source evidence; verify claims against original sources.
+The dashboard offers Groq and Gemini. API keys entered in the sidebar are session inputs and are not written to the project database. Choose a provider account/tier that explicitly permits zero-cost use, check its current limits and do not enable paid billing. Provider model names and quotas can change. Model output is assistance, not evidence.
 
-## Deployment
+## Deployment readiness
 
-Deploy this repository through Streamlit with `app.py` as the entry point. Important: the default local SQLite file on an ephemeral host is not durable. Do not rely on a deployment for long-term research until persistent private storage has been configured and tested. Keep the repository private where possible.
+Do not deploy this as a dependable long-running research workspace until the chosen host is confirmed to provide:
+- a persistent private volume or supported external database,
+- a process that remains available long enough to run research jobs,
+- outbound HTTPS access to the selected public research endpoints,
+- secrets/environment-variable configuration,
+- enough memory, disk and execution time for document processing.
 
-## Research principles
+The free hosting path still needs to be validated against those requirements. Never commit the SQLite database, uploaded screenshots, research content, API keys or generated books to GitHub.
 
-- Prioritize primary and official sources for authoritative requirements.
-- Compare independent sources for important claims.
-- Record source URLs, dates and evidence; flag contradictions and unresolved gaps.
-- Respect access controls, robots rules, copyright, and available transcript access.
-- Clearly distinguish verified facts, model suggestions, assumptions and unresolved questions.
-- Use illustrative diagrams only when labelled; never fabricate screenshots of real services.
+## Research and copyright principles
 
-## Roadmap
+Use public, accessible sources. Respect robots rules, site terms, rate limits, copyright and transcript availability. Do not bypass logins, paywalls, CAPTCHAs or other access controls. Record URLs and available dates, distinguish official requirements from commentary, preserve unresolved conflicts and label illustrative visuals clearly. Do not fabricate screenshots of real services.
 
-- Multi-query research planning and source diversity controls.
-- Persistent, resumable background job queue with retries and progress.
-- Claim-level evidence ledger, contradiction detection and freshness checks.
-- AI-assisted chapter drafting grounded in reviewed evidence, with provider fallback and cost controls.
-- Screenshot upload/review and genuine visual evidence workflow.
-- Strong QA gates, citation validation, versioning and change logs.
-- Durable private database/object storage and automatic temporary-output expiry.
-- End-to-end tests with a demanding real-world guide (initial test: KRA iTax).
+## Planned work
 
-## Security
-
-Never commit API keys or user research data. The connected GitHub repository has previously been public; make it private in GitHub settings if possible.
+- Claim-level citation-support checks and stronger independent contradiction analysis.
+- Research gap-driven query expansion and improved progress reporting.
+- Explicit project data retention and screenshot deletion controls.
+- Durable storage adapter and tested deployment on a genuinely free/no-card host.
+- End-to-end KRA iTax research and editorial quality test.
+- Further diagrams, charts and visual layouts grounded in sourced data.
