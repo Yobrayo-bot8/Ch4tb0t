@@ -58,14 +58,18 @@ Write a comprehensive chapter draft for this objective. Use only the supplied ev
 def draft_all_chapters_with_ai(db: ResearchDB, pid: int, provider: str,
                                api_key: str, model: str | None = None):
     """Draft every planned chapter sequentially, checkpointing after each chapter."""
-    chapters = db.rows("SELECT id,number,title FROM chapters WHERE project_id=? ORDER BY number", (pid,))
+    chapters = db.rows("SELECT id,number,title,body,status FROM chapters WHERE project_id=? ORDER BY number", (pid,))
     if not chapters:
         raise ValueError("Create the chapter outline before drafting.")
     completed = []
     for chapter in chapters:
+        if chapter["body"] and chapter["status"] == "ai_draft_needs_review":
+            completed.append({"chapter": chapter["number"], "title": chapter["title"],
+                              "characters": len(chapter["body"]), "resumed": True})
+            continue
         text = draft_chapter_with_ai(db, pid, chapter["id"], provider, api_key, model)
         completed.append({"chapter": chapter["number"], "title": chapter["title"],
-                          "characters": len(text)})
+                          "characters": len(text), "resumed": False})
     db.save_checkpoint(pid, "ai_book_draft_complete",
                        f"AI draft generated for {len(completed)} chapters",
                        {"provider": provider, "model": model, "chapters": completed})
