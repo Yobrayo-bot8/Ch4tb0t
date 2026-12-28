@@ -175,7 +175,17 @@ with st.sidebar.expander("⚙️ Private Settings",expanded=False):
     st.subheader("Yobrix AI · Private Settings")
     st.caption("Provider keys and model IDs are saved privately on this server after a successful connection test.")
     provider_labels={"None (manual/basic)":"none","Gemini":"gemini","OpenAI":"openai","AIMLAPI":"aimlapi","OpenRouter":"openrouter"}
-    provider_label=st.selectbox("Primary AI provider",list(provider_labels))
+    # Keep the selected provider across Streamlit reruns. Prefer a saved provider
+    # on first load so chat does not silently fall back to basic replies.
+    _provider_options=list(provider_labels)
+    _saved_provider=next((name for name in ("openrouter","gemini","aimlapi","openai")
+        if isinstance(_saved_ai_settings.get(name),dict)
+        and str(_saved_ai_settings[name].get("api_key","")).strip()),"none")
+    _default_provider_label=next((label for label,name in provider_labels.items()
+        if name==_saved_provider),"None (manual/basic)")
+    st.session_state.setdefault("yobrix_primary_provider",_default_provider_label)
+    provider_label=st.selectbox("Primary AI provider",_provider_options,
+        key="yobrix_primary_provider")
     provider=provider_labels[provider_label]
     provider_configs={}
     model_overrides={}
@@ -447,7 +457,13 @@ def handle_chat(user_text):
                     model_overrides=model_overrides,allow_fallback=allow_fallback)
                 assistant_reply(answer)
             else:
-                assistant_reply("I'm here. I can help manage this ebook project. Try **'Continue research'**, **'Show project status'**, **'I have reviewed the sources'**, **'Draft the ebook'**, or **'Export PDF'**. Connect an AI provider in Private Settings for open-ended conversation.")
+                configured=[name for name,cfg in provider_configs.items() if str(cfg.get("api_key","")).strip()]
+                if provider=="none":
+                    assistant_reply("I can manage saved project actions, but conversational AI is switched off. Open **Private Settings**, choose your connected provider (for example OpenRouter), and send your message again.")
+                elif not configured:
+                    assistant_reply("Your selected AI provider has no saved API key yet. Open **Private Settings**, add its key, test the connection, then send your message again. Never paste the key into this chat.")
+                else:
+                    assistant_reply("I couldn't start an AI conversation because the selected provider isn't configured correctly. Check its saved key and model in **Private Settings**, then test that provider's connection.")
         except Exception as exc:
             assistant_reply(f"I couldn't reach the configured AI provider just now: {exc}. Your project data remains saved.")
     else:
