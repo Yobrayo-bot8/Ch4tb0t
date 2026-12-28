@@ -757,7 +757,7 @@ if project_for_activity:
         jobs=db.list_jobs(pid,3)
         latest=jobs[0] if jobs else None
         logs=db.rows("SELECT message,level,created_at FROM logs WHERE project_id=? ORDER BY id DESC LIMIT 40",(pid,))
-        checkpoints=db.rows("SELECT stage,message,created_at FROM checkpoints WHERE project_id=? ORDER BY id DESC LIMIT 6",(pid,))
+        checkpoints=db.rows("SELECT stage,message,data_json,created_at FROM checkpoints WHERE project_id=? ORDER BY id DESC LIMIT 12",(pid,))
         active_job=latest and latest["status"] in {"queued","running"}
         with st.container(border=True):
             top=st.columns([3,1])
@@ -797,6 +797,22 @@ if project_for_activity:
                             f'<div><div style="font-size:10px;color:#8498b7;letter-spacing:.7px">{when} · {kind.upper()}</div>'
                             f'<div style="font-size:13px;line-height:1.55;color:#e0eafa">{message}</div></div></div>',
                             unsafe_allow_html=True)
+            specialist = [item for item in checkpoints
+                          if str(item.get("stage","")).startswith("model_collaboration_")
+                          and item.get("stage") not in {"model_collaboration_started","model_collaboration_result"}]
+            if specialist:
+                with st.expander("🧠 Specialist model findings", expanded=False):
+                    for item in reversed(specialist):
+                        st.markdown("**" + str(item.get("message","Model task")) + "**")
+                        try:
+                            payload=json.loads(item.get("data_json") or "{}")
+                        except Exception:
+                            payload={}
+                        output=str(payload.get("output","")).strip()
+                        if output:
+                            st.markdown(output)
+                        else:
+                            st.caption("No model output was saved for this task.")
             if active_job:
                 st.caption("This panel updates while the worker runs. You can continue chatting while it works.")
     render_live_activity()
