@@ -108,6 +108,9 @@ if pid:
         st.dataframe(db.rows("SELECT id,title,url,status,error FROM sources WHERE project_id=? ORDER BY id DESC",(pid,)),use_container_width=True)
         gate_report=assess(db,pid,plan)
         human_approved=st.checkbox("I have personally reviewed the sources, evidence, dates, conflicts and remaining gaps.")
+        if st.button("Record research verification date",disabled=not human_approved):
+            verified_at=db.record_verification(pid)
+            st.success(f"Research review recorded: {verified_at}. This records your review; it does not independently certify factual accuracy.")
         st.json(gate_report)
         if st.button("Create / refresh chapter outline",disabled=not (gate_report["candidate_ready"] and human_approved)):
             create_outline(db,pid)
@@ -222,6 +225,9 @@ if pid:
         st.subheader("Structural verification"); st.json(verify(db,pid))
 
     with tab_publish:
+        st.subheader("Version history")
+        st.dataframe(db.list_versions(pid),use_container_width=True)
+        st.caption("Only compact version metadata is retained; exported book files remain temporary.")
         st.warning("Only export after reviewing research gaps, conflicts, citations and current facts. Current QA does not prove factual accuracy.")
         formats=st.multiselect("Formats",["pdf","docx","epub","md"],default=["pdf"])
         if st.button("Generate temporary export"):
