@@ -84,6 +84,13 @@ class EngineTests(unittest.TestCase):
             finally:
                 publisher.OUT = original
 
+    def test_html_extractor_captures_published_date(self):
+        from extractor import TextExtractor
+        parser = TextExtractor()
+        parser.feed('<html><head><title>Example</title><meta property="article:published_time" content="2026-10-15"></head><body><p>Readable article content.</p></body></html>')
+        self.assertEqual(parser.published_at, "2026-10-15")
+        self.assertEqual(" ".join(parser.title), "Example")
+
     def test_outline_roadmap_visual_is_generated(self):
         from visuals import generate_outline_roadmap
         chapters = [{"title": "Start here", "objective": "Understand the basics."},
