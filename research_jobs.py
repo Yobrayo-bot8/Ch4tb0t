@@ -5,6 +5,7 @@ import threading
 import time
 from database import ResearchDB
 from researcher import research_project
+from collaboration import collaborate_after_research
 
 _workers = {}
 _guard = threading.Lock()
@@ -38,9 +39,17 @@ def _run(db_path):
                     db.fail_job(job["id"],detail)
                     db.log(job["project_id"],"Research did not produce usable sources: "+detail,"error")
                 else:
+                    # After extraction, independent model roles inspect the same saved evidence.
+                    # Their outputs are persisted as review material, never treated as verified facts.
+                    try:
+                        collaboration = collaborate_after_research(db, job["project_id"])
+                    except Exception as exc:
+                        collaboration = {"status": "failed", "error": str(exc)[:1200]}
+                        db.log(job["project_id"], f"Multi-model collaboration could not complete: {exc}", "warning")
+                    result["model_collaboration"] = collaboration
                     db.finish_job(job["id"], result)
                     db.log(job["project_id"],
-                        f"Research job {job['id']} finished: {processed} sources extracted, {failed} failed, {reused} already processed.")
+                        f"Research job {job['id']} finished: {processed} sources extracted, {failed} failed, {reused} already processed. Model collaboration: {collaboration.get('status', 'unknown')}.")
             except Exception as exc:
                 db.fail_job(job["id"], exc)
                 db.log(job["project_id"], f"Research job {job['id']} failed: {exc}", "error")
