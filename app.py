@@ -130,6 +130,14 @@ if pid:
                         st.markdown(draft)
                         st.warning("AI output is an unverified draft. Check every factual statement against its original source.")
                     except Exception as exc: st.error(f"AI drafting failed: {exc}")
+                if st.button("Draft all chapters with AI (checkpointed)"):
+                    try:
+                        from ai_writer import draft_all_chapters_with_ai
+                        with st.spinner("Drafting the book chapter by chapter and saving each checkpoint..."):
+                            completed=draft_all_chapters_with_ai(db,pid,provider.lower(),api_key,model or None)
+                        st.success(f"Drafted {len(completed)} chapters. Review all citations and research gaps before export.")
+                        st.json(completed)
+                    except Exception as exc: st.error(f"Full-book drafting stopped: {exc}")
 
     with tab_review:
         findings=db.rows("SELECT f.id,f.source_id,f.claim,f.detail,f.confidence,s.title source_title,s.url FROM findings f LEFT JOIN sources s ON s.id=f.source_id WHERE f.project_id=? ORDER BY f.id DESC",(pid,))
