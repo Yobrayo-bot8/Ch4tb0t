@@ -400,8 +400,8 @@ def handle_chat(user_text):
     # A detailed project brief should be accepted in one turn, even if an older
     # step-by-step wizard is still waiting for a title/topic answer.
     if wizard and wizard.get("step") == "title" and len(text) > 220:
-        bold_topics=re.findall(r"\\*\\*(.+?)\\*\\*", text)
-        topic_match=re.search(r"(?:guide to|about|on)\\s+([^.!?\\n]+)", text, re.I)
+        bold_topics=re.findall(r"\*\*(.+?)\*\*", text)
+        topic_match=re.search(r"(?:guide to|about|on)\s+([^.!?\n]+)", text, re.I)
         extracted_topic=(bold_topics[0].strip(" *") if bold_topics else
                          (topic_match.group(1).strip(" *") if topic_match else ""))
         if extracted_topic and any(term in low for term in ("ebook","e-book","book","guide","research")):
