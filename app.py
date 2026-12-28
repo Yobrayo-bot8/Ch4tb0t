@@ -12,6 +12,7 @@ from publisher import publish
 from research_plan import build_plan,completeness_report
 from cleanup import cleanup
 from research_gate import assess
+from ai_providers import DEFAULT_TASK_ROUTES
 
 st.set_page_config(page_title="Research-first E-book Studio",page_icon="📚",layout="wide")
 try:
@@ -39,16 +40,11 @@ def load_ai_settings():
     except (FileNotFoundError,json.JSONDecodeError,OSError):
         return {}
 
-def save_ai_setting(provider_name: str, api_key: str, model_id: str) -> None:
+def _write_ai_settings(stored: dict) -> None:
     path=Path(os.getenv("AI_CONFIG_PATH",str(Path.home()/".config"/"ebook_studio"/"providers.json")))
     path.parent.mkdir(parents=True,exist_ok=True)
     try: os.chmod(path.parent,0o700)
     except OSError: pass
-    try:
-        stored=json.loads(path.read_text(encoding="utf-8"))
-        if not isinstance(stored,dict): stored={}
-    except (FileNotFoundError,json.JSONDecodeError,OSError): stored={}
-    stored[provider_name]={"api_key":api_key.strip(),"model":model_id.strip()}
     temporary=path.with_suffix(".tmp")
     temporary.write_text(json.dumps(stored,ensure_ascii=False,indent=2),encoding="utf-8")
     try: os.chmod(temporary,0o600)
@@ -56,6 +52,16 @@ def save_ai_setting(provider_name: str, api_key: str, model_id: str) -> None:
     temporary.replace(path)
     try: os.chmod(path,0o600)
     except OSError: pass
+
+def save_ai_setting(provider_name: str, api_key: str, model_id: str) -> None:
+    stored=load_ai_settings()
+    stored[provider_name]={"api_key":api_key.strip(),"model":model_id.strip()}
+    _write_ai_settings(stored)
+
+def save_task_routes(routes: dict) -> None:
+    stored=load_ai_settings()
+    stored["_task_routes"]={key:str(value).strip() for key,value in routes.items()}
+    _write_ai_settings(stored)
 
 _saved_ai_settings=load_ai_settings()
 
@@ -96,6 +102,28 @@ with st.sidebar:
             model_overrides[name]=chosen_model.strip()
     api_key=provider_configs.get(provider,{}).get("api_key","")
     model=model_overrides.get(provider,"")
+    st.subheader("Task-based model assignments")
+    st.caption("Each task has its own ordered OpenRouter model pool. These are starting assignments; benchmark results should determine final rankings.")
+    task_labels={
+        "research_planning":"Research planning and complex reasoning",
+        "chapter_drafting":"Book and chapter drafting",
+        "quality_review":"Independent quality review",
+        "fast_classification":"Fast classification and tagging",
+        "visual_analysis":"Visual analysis (not yet connected to image uploads)",
+    }
+    task_routes={}
+    for task,label in task_labels.items():
+        defaults="\\n".join(DEFAULT_TASK_ROUTES[task])
+        saved_routes=_saved_ai_settings.get("_task_routes",{})
+        initial=str(saved_routes.get(task,defaults)) if isinstance(saved_routes,dict) else defaults
+        st.session_state.setdefault("task_route_"+task,initial)
+        with st.expander(label,expanded=False):
+            task_routes[task]=st.text_area("Model IDs, one per line",key="task_route_"+task,height=95)
+    if st.button("Save task assignments"):
+        save_task_routes(task_routes)
+        _saved_ai_settings["_task_routes"]=dict(task_routes)
+        st.success("Task assignments saved privately on this server.")
+    st.caption("Visual model IDs are recorded for the planned vision integration, but screenshot image transmission is not implemented yet.")
     allow_fallback=st.checkbox("Automatically try another configured provider if this one fails",value=False)
     if st.button("Test AI connection"):
         from ai_providers import complete_with_fallback,AIUnavailable
@@ -131,7 +159,7 @@ with tab_new:
             new_pid=db.create_project(name.strip(),topic.strip(),audience.strip(),purpose.strip())
             st.success(f"Created project #{new_pid}. Select it in the Active project list after the page refreshes.")
             try:
-                plan=build_plan(topic,audience,purpose,provider if provider!="none" else None,api_key or None,model or None,provider_configs,allow_fallback)
+                plan=build_plan(topic,audience,purpose,provider if provider!="none" else None,api_key or None,model or None,provider_configs,allow_fallback,task_routes)
                 db.save_checkpoint(new_pid,"research_plan","Initial research plan created",plan)
                 st.json(plan)
             except Exception as exc: st.error(f"Project created, but plan generation failed: {exc}")
@@ -196,7 +224,7 @@ if pid:
                     try:
                         from ai_writer import draft_chapter_with_ai
                         with st.spinner("Drafting from stored evidence only..."):
-                            draft=draft_chapter_with_ai(db,pid,chosen[0],provider,api_key,model or None,provider_configs,allow_fallback)
+                            draft=draft_chapter_with_ai(db,pid,chosen[0],provider,api_key,model or None,provider_configs,allow_fallback,task_routes)
                         st.markdown(draft)
                         st.warning("AI output is an unverified draft. Check every factual statement against its original source.")
                     except Exception as exc: st.error(f"AI drafting failed: {exc}")
@@ -204,7 +232,7 @@ if pid:
                     try:
                         from ai_writer import draft_all_chapters_with_ai
                         with st.spinner("Drafting the book chapter by chapter and saving each checkpoint..."):
-                            completed=draft_all_chapters_with_ai(db,pid,provider,api_key,model or None,provider_configs,allow_fallback)
+                            completed=draft_all_chapters_with_ai(db,pid,provider,api_key,model or None,provider_configs,allow_fallback,task_routes)
                         st.success(f"Drafted {len(completed)} chapters. Review all citations and research gaps before export.")
                         st.json(completed)
                     except Exception as exc: st.error(f"Full-book drafting stopped: {exc}")
@@ -219,11 +247,11 @@ if pid:
         st.caption("Coverage matching is heuristic triage, not proof of completeness or accuracy.")
         if provider!="none" and any(c.get("api_key") for c in provider_configs.values()) and st.button("AI critique of evidence"):
             try:
-                from ai_providers import complete_with_fallback
+                from ai_providers import complete_for_task
                 compact=[{"id":f["id"],"claim":f["claim"],"detail":f["detail"],"source":f["url"]} for f in findings[:120]]
                 prompt="Identify unsupported claims, gaps, conflicts, stale information and further research questions. Do not claim to have opened or verified the source URLs.\n"+json.dumps({"plan":plan,"findings":compact},ensure_ascii=False)
                 with st.spinner("Reviewing evidence..."):
-                    critique,used_provider,used_model=complete_with_fallback(provider_configs,provider,prompt,model_overrides=model_overrides,allow_fallback=allow_fallback)
+                    critique,used_provider,used_model=complete_for_task("quality_review",provider_configs,prompt,preferred_provider=provider,model_overrides=model_overrides,task_routes=task_routes,allow_fallback=allow_fallback)
                 st.markdown(critique); db.save_checkpoint(pid,"ai_evidence_critique","AI critique generated",{"provider":used_provider,"model":used_model,"critique":critique})
             except Exception as exc: st.error(f"AI review failed: {exc}")
         st.divider()
