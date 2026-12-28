@@ -62,10 +62,16 @@ def complete_with_fallback(configs: Mapping[str,Mapping[str,str]], preferred: st
         cfg=configs.get(name) or {}
         key=configured_key(name,cfg.get("api_key"))
         if not key: continue
-        model=((model_overrides or {}).get(name) or cfg.get("model") or "").strip() or None
-        try:
-            result=complete(name,key,prompt,model,system)
-            return result,name,model or DEFAULT_MODELS.get(name,"")
-        except AIUnavailable as exc: errors.append(f"{name}: {exc}")
+        raw_models=((model_overrides or {}).get(name) or cfg.get("model") or "").strip()
+        candidates=[item.strip() for item in raw_models.replace(",", "\n").splitlines() if item.strip()]
+        if not candidates:
+            candidates=[None]
+        for model in candidates:
+            try:
+                result=complete(name,key,prompt,model,system)
+                return result,name,model or DEFAULT_MODELS.get(name,"")
+            except AIUnavailable as exc:
+                model_label=f" ({model})" if model else ""
+                errors.append(f"{name}{model_label}: {exc}")
     detail="; ".join(errors) if errors else "No configured API keys were found."
     raise AIUnavailable("No configured AI provider completed the request. "+detail)
