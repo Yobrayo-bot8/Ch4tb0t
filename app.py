@@ -197,11 +197,18 @@ if pid:
                     if len(text.strip())<20:
                         continue
                     marker="OCR screenshot: "+visual["filename"]
-                    exists=db.row("SELECT id FROM findings WHERE project_id=? AND source_url=? AND evidence LIKE '%OCR extracted%' LIMIT 1",(pid,marker))
+                    source_url=visual["source_url"] or ("uploaded-screenshot://"+str(visual["id"]))
+                    exists=db.row("SELECT id FROM findings WHERE project_id=? AND source_url=? AND evidence LIKE '%OCR extracted%' LIMIT 1",(pid,source_url))
                     if exists:
                         continue
-                    db.add_finding(pid,marker,text[:12000],visual["source_url"] or marker,
-                                   "low",None,"OCR extracted from user-provided screenshot; manually verify text and context.")
+                    source_id=db.add_source(pid,marker,source_url,"user_screenshot",
+                                            "User-provided screenshot; OCR text is unverified.")
+                    import hashlib
+                    digest=hashlib.sha256(text.encode("utf-8")).hexdigest()
+                    db.execute("UPDATE sources SET status='processed',summary=?,excerpt=?,content_hash=? WHERE id=?",
+                               (text[:2400],text[:12000],digest,source_id))
+                    db.add_finding(pid,marker,text[:12000],source_url,
+                                   "low",source_id,"OCR extracted from user-provided screenshot; manually verify text and context.")
                     extracted+=1
                 st.success(f"Extracted text from {extracted} screenshot(s). OCR text is unverified and now appears in the evidence review.")
             except Exception as exc:
