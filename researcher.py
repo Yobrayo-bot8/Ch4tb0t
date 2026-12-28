@@ -88,7 +88,7 @@ def _research_pass(db:ResearchDB,pid:int,query:str,urls=None,limit=12,queries=No
         if existing and existing["status"]=="processed":
             skipped+=1;continue
         sid=existing["id"] if existing else db.add_source(pid,item.get("title",""),url,item.get("source_type","website"))
-        db.execute("UPDATE sources SET status='processing',error='',source_type=? WHERE id=?",(item.get("source_type","website"),sid))
+        db.execute("UPDATE sources SET status='processing',error='',source_type=?,accessed_at=CURRENT_TIMESTAMP WHERE id=?",(item.get("source_type","website"),sid))
         attempted+=1
         try:
             if item.get("source_type")=="video":
