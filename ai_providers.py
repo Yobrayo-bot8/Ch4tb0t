@@ -41,4 +41,4 @@ def complete(provider: str, api_key: str, prompt: str, model: str | None = None,
             contents=system+"\n\n"+prompt
         )
         return (response.text or "").strip()
-    raise AIUnavailable("Choose OpenAI or Gemini.")
+    raise AIUnavailable("Choose Groq or Gemini. OpenAI is not enabled in the zero-cost dashboard.")
