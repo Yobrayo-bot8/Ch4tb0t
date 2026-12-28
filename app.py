@@ -105,23 +105,13 @@ footer { visibility: hidden; }
 """, unsafe_allow_html=True)
 
 def render_yobrix_brand():
-    assets=Path(__file__).parent/"assets"
-    # Prefer the owner's exact PNG logo; keep the vector fallback until it is uploaded.
-    png_logo=assets/"yobrix_logo.png"
-    svg_logo=assets/"yobrix_logo.svg"
+    # Use the exact logo file supplied by the owner. Do not substitute the old concept.
+    png_logo=Path(__file__).parent/"assets"/"yobrix_logo.png"
     if png_logo.is_file():
         st.image(str(png_logo),width=360)
         st.caption("RESEARCH  •  CREATE  •  INNOVATE")
-    elif svg_logo.is_file():
-        encoded=base64.b64encode(svg_logo.read_bytes()).decode("ascii")
-        st.markdown(
-            f'<div style="display:flex;align-items:center;gap:18px;padding:4px 0 18px;">'
-            f'<img src="data:image/svg+xml;base64,{encoded}" style="width:min(100%,390px);height:auto;" alt="Yobrix AI">'
-            f'<div style="color:#9ca3af;font-size:13px;letter-spacing:2px;">RESEARCH&nbsp; • &nbsp;CREATE&nbsp; • &nbsp;INNOVATE</div></div>',
-            unsafe_allow_html=True)
     else:
-        st.markdown("# ✨ YOBRIX AI")
-        st.caption("Research · Create · Innovate")
+        st.warning("Yobrix logo not found. Place the supplied file at assets/yobrix_logo.png.")
 render_yobrix_brand()
 try:
     password=os.getenv("APP_PASSWORD") or st.secrets["APP_PASSWORD"]
