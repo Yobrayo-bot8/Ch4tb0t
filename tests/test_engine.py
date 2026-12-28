@@ -52,6 +52,37 @@ class EngineTests(unittest.TestCase):
             with self.subTest(topic=topic):
                 self.assertEqual(classify_niche(topic), expected)
 
+    def test_export_formats_create_valid_files(self):
+        import zipfile
+        import publisher
+        sid = self.db.add_source(self.pid, "Example", "https://example.org")
+        self.db.execute("UPDATE sources SET status='processed' WHERE id=?", (sid,))
+        self.db.execute(
+            "INSERT INTO findings(project_id,source_id,claim,detail) VALUES(?,?,?,?)",
+            (self.pid, sid, "Supported claim", "Evidence detail used in the sample chapter."),
+        )
+        chapters = create_outline(self.db, self.pid)
+        self.db.execute("UPDATE chapters SET body=? WHERE id=?",
+                        ("A sample paragraph with source marker [S1].", chapters[0]["id"]))
+        with tempfile.TemporaryDirectory() as outdir:
+            original = publisher.OUT
+            publisher.OUT = Path(outdir)
+            try:
+                files = publisher.publish(self.db, self.pid, ["pdf", "docx", "epub", "md"])
+                self.assertEqual(len(files), 4)
+                for filename in files:
+                    self.assertTrue(Path(filename).is_file())
+                    self.assertGreater(Path(filename).stat().st_size, 50)
+                epub = next(x for x in files if x.endswith(".epub"))
+                with zipfile.ZipFile(epub) as archive:
+                    self.assertEqual(archive.namelist()[0], "mimetype")
+                    self.assertIn("OEBPS/nav.xhtml", archive.namelist())
+                    self.assertIn("OEBPS/content.opf", archive.namelist())
+                pdf = next(x for x in files if x.endswith(".pdf"))
+                self.assertTrue(Path(pdf).read_bytes().startswith(b"%PDF"))
+            finally:
+                publisher.OUT = original
+
     def test_persistent_job_queue_and_recovery(self):
         job_id = self.db.enqueue_job(self.pid, payload={"query": "test"})
         claimed = self.db.claim_job()
