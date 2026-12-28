@@ -8,7 +8,7 @@ class AIUnavailable(RuntimeError):
 
 PROVIDER_ENV={"openai":"OPENAI_API_KEY","gemini":"GEMINI_API_KEY","aimlapi":"AIMLAPI_API_KEY","openrouter":"OPENROUTER_API_KEY"}
 BASE_URLS={"aimlapi":"https://api.aimlapi.com/v1","openrouter":"https://openrouter.ai/api/v1"}
-DEFAULT_MODELS={"openai":"gpt-4.1-mini","gemini":"gemini-2.5-flash","aimlapi":"","openrouter":""}
+DEFAULT_MODELS={"openai":"gpt-4.1-mini","gemini":"gemini-3.5-flash-lite","aimlapi":"","openrouter":""}
 
 def configured_key(provider: str, supplied: str | None = None) -> str:
     name=(provider or "").strip().lower()
