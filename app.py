@@ -203,6 +203,22 @@ if pid:
                 st.success(f"Extracted text from {extracted} screenshot(s). OCR text is unverified and now appears in the evidence review.")
             except Exception as exc:
                 st.error(f"OCR could not run: {exc}. The host needs the Tesseract OCR system package.")
+        st.subheader("Illustrative diagrams")
+        if st.button("Generate chapter roadmap diagram"):
+            try:
+                from visuals import generate_outline_roadmap
+                chapter_rows=db.rows("SELECT number,title,objective FROM chapters WHERE project_id=? ORDER BY number",(pid,))
+                if not chapter_rows:
+                    st.warning("Create the chapter outline first.")
+                else:
+                    folder=Path("data")/"visual_evidence"/str(pid)
+                    target=folder/"chapter-roadmap.png"
+                    generate_outline_roadmap(chapter_rows,target)
+                    db.add_visual(pid,"chapter-roadmap.png",str(target),"Illustrative chapter roadmap; not factual evidence","")
+                    st.success("Roadmap diagram generated and added to the book's visual evidence.")
+                    st.image(str(target),caption="Illustrative chapter roadmap",use_container_width=True)
+            except Exception as exc:
+                st.error(f"Diagram generation failed: {exc}")
         st.subheader("Structural verification"); st.json(verify(db,pid))
 
     with tab_publish:
