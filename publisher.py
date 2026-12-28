@@ -101,27 +101,8 @@ def publish(db:ResearchDB,pid:int,formats):
   dest=OUT/f"{base}.{fmt}"
   if fmt=="md":dest.write_text(markdown,encoding="utf-8")
   elif fmt=="pdf":
-   from reportlab.lib.pagesizes import A4
-   from reportlab.platypus import SimpleDocTemplate,Paragraph,Spacer,Image,PageBreak
-   from reportlab.lib.styles import getSampleStyleSheet
-   from reportlab.lib.units import inch
-   from PIL import Image as PILImage
-   styles=getSampleStyleSheet(); story=[]
-   for block in markdown.split("\n\n"):
-    block=block.strip()
-    if not block:continue
-    style=styles["Title"] if block.startswith("# ") else styles["Heading2"] if block.startswith("## ") else styles["Heading3"] if block.startswith("### ") else styles["BodyText"]
-    safe=escape(block.lstrip("# ")).replace("\n","<br/>")
-    story.extend([Paragraph(safe,style),Spacer(1,8)])
-   for v in visuals:
-    path=Path(v["file_path"])
-    if not path.is_file():continue
-    try:
-     with PILImage.open(path) as im: w,h=im.size
-     scale=min(6.2*inch/max(w,1),7.5*inch/max(h,1),1)
-     story.extend([Spacer(1,10),Paragraph(escape(v["caption"] or v["filename"]),styles["Heading3"]),Image(str(path),width=w*scale,height=h*scale),Spacer(1,12)])
-    except Exception:continue
-   SimpleDocTemplate(str(dest),pagesize=A4,title=project["name"]).build(story)
+   from ebook_layout import build_pdf
+   build_pdf(dest,project,chapters,sources,visuals)
   elif fmt=="docx":
    from docx import Document
    from docx.shared import Inches
