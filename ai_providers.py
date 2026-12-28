@@ -1,4 +1,4 @@
-"""Multi-provider AI adapters and safe fallback orchestration."""
+"""Multi-provider AI adapters and task-aware model routing."""
 from __future__ import annotations
 import os
 from typing import Mapping, Any
@@ -9,6 +9,37 @@ class AIUnavailable(RuntimeError):
 PROVIDER_ENV={"openai":"OPENAI_API_KEY","gemini":"GEMINI_API_KEY","aimlapi":"AIMLAPI_API_KEY","openrouter":"OPENROUTER_API_KEY"}
 BASE_URLS={"aimlapi":"https://api.aimlapi.com/v1","openrouter":"https://openrouter.ai/api/v1"}
 DEFAULT_MODELS={"openai":"gpt-4.1-mini","gemini":"gemini-3.5-flash-lite","aimlapi":"","openrouter":""}
+
+# Exact OpenRouter IDs supplied by the user. These are candidates, not claims of
+# guaranteed quality, image support, uptime, or permanent free availability.
+DEFAULT_TASK_ROUTES={
+    "research_planning": [
+        "nvidia/nemotron-3-ultra-550b-a55b:free",
+        "z-ai/glm-5.3:free",
+        "prime-intellect/intellect-4:free",
+        "recursive/flint-v1.1:free",
+    ],
+    "chapter_drafting": [
+        "google/gemma-4-31b-it:free",
+        "google/gemma-4-26b-a4b-it:free",
+        "nvidia/nemotron-3-ultra-550b-a55b:free",
+    ],
+    "quality_review": [
+        "z-ai/glm-5.3:free",
+        "prime-intellect/intellect-4:free",
+        "recursive/flint-v1.1:free",
+    ],
+    "fast_classification": [
+        "nvidia/nemotron-3.5-lightning:free",
+    ],
+    "visual_analysis": [
+        "nvidia/nemotron-3.5-super-vl:free",
+        "nvidia/nemotron-3-nano-omni:free",
+    ],
+}
+
+def parse_model_pool(value: str | None) -> list[str]:
+    return list(dict.fromkeys(item.strip() for item in (value or "").replace(",", "\n").splitlines() if item.strip()))
 
 def configured_key(provider: str, supplied: str | None = None) -> str:
     name=(provider or "").strip().lower()
@@ -63,9 +94,7 @@ def complete_with_fallback(configs: Mapping[str,Mapping[str,str]], preferred: st
         key=configured_key(name,cfg.get("api_key"))
         if not key: continue
         raw_models=((model_overrides or {}).get(name) or cfg.get("model") or "").strip()
-        candidates=[item.strip() for item in raw_models.replace(",", "\n").splitlines() if item.strip()]
-        if not candidates:
-            candidates=[None]
+        candidates=parse_model_pool(raw_models) or [None]
         for model in candidates:
             try:
                 result=complete(name,key,prompt,model,system)
@@ -75,3 +104,26 @@ def complete_with_fallback(configs: Mapping[str,Mapping[str,str]], preferred: st
                 errors.append(f"{name}{model_label}: {exc}")
     detail="; ".join(errors) if errors else "No configured API keys were found."
     raise AIUnavailable("No configured AI provider completed the request. "+detail)
+
+def complete_for_task(task: str, configs: Mapping[str,Mapping[str,str]], prompt: str,
+                      preferred_provider: str="openrouter",
+                      model_overrides: Mapping[str,str] | None=None,
+                      task_routes: Mapping[str,str] | None=None,
+                      system: str="You are a careful research assistant. Never invent facts or citations.",
+                      allow_fallback: bool=True) -> tuple[str,str,str]:
+    """Use a task-specific ordered OpenRouter pool, then optional provider fallback."""
+    route_text=(task_routes or {}).get(task)
+    if route_text is None:
+        route_text="\n".join(DEFAULT_TASK_ROUTES.get(task,[]))
+    route_models=parse_model_pool(route_text)
+    openrouter_ready=bool(configured_key("openrouter",(configs.get("openrouter") or {}).get("api_key")))
+    preferred=(preferred_provider or "").strip().lower()
+    if openrouter_ready and route_models:
+        overrides=dict(model_overrides or {})
+        overrides["openrouter"]="\n".join(route_models)
+        return complete_with_fallback(configs,"openrouter",prompt,overrides,system,allow_fallback)
+    # Until OpenRouter is configured, use the selected provider. This avoids
+    # silently requiring an unconfigured specialist key.
+    if preferred not in PROVIDER_ENV:
+        raise AIUnavailable("Choose and configure an AI provider, or configure OpenRouter for task routing.")
+    return complete_with_fallback(configs,preferred,prompt,model_overrides,system,allow_fallback)
