@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS chapters(id INTEGER PRIMARY KEY AUTOINCREMENT,project
 CREATE TABLE IF NOT EXISTS checkpoints(id INTEGER PRIMARY KEY AUTOINCREMENT,project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,stage TEXT NOT NULL DEFAULT 'general',message TEXT NOT NULL DEFAULT '',data_json TEXT NOT NULL DEFAULT '{}',note TEXT NOT NULL DEFAULT '',created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS visual_evidence(id INTEGER PRIMARY KEY AUTOINCREMENT,project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,filename TEXT NOT NULL,file_path TEXT NOT NULL,caption TEXT NOT NULL DEFAULT '',source_url TEXT NOT NULL DEFAULT '',created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS logs(id INTEGER PRIMARY KEY AUTOINCREMENT,project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,message TEXT NOT NULL,level TEXT NOT NULL DEFAULT 'info',created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS research_jobs(id INTEGER PRIMARY KEY AUTOINCREMENT,project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,kind TEXT NOT NULL DEFAULT 'research',status TEXT NOT NULL DEFAULT 'queued',payload_json TEXT NOT NULL DEFAULT '{}',result_json TEXT NOT NULL DEFAULT '{}',error TEXT NOT NULL DEFAULT '',created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,started_at TEXT,finished_at TEXT);
 """
 class ResearchDB:
  def __init__(self,path=DEFAULT_DB):
@@ -66,6 +67,30 @@ class ResearchDB:
  def add_task(self,pid,title,notes=""):
   with self.connect() as c:
    cur=c.execute("INSERT INTO tasks(project_id,title,notes) VALUES(?,?,?)",(pid,title,notes)); return int(cur.lastrowid)
+ def enqueue_job(self,pid,kind="research",payload=None):
+  with self.connect() as c:
+   cur=c.execute("INSERT INTO research_jobs(project_id,kind,status,payload_json) VALUES(?,?,'queued',?)",(pid,kind,json.dumps(payload or {},ensure_ascii=False)))
+   return int(cur.lastrowid)
+ def list_jobs(self,pid,limit=20):
+  return self.rows("SELECT * FROM research_jobs WHERE project_id=? ORDER BY id DESC LIMIT ?",(pid,limit))
+ def job(self,job_id): return self.row("SELECT * FROM research_jobs WHERE id=?",(job_id,))
+ def claim_job(self):
+  with self.connect() as c:
+   c.execute("BEGIN IMMEDIATE")
+   item=c.execute("SELECT * FROM research_jobs WHERE status='queued' ORDER BY id LIMIT 1").fetchone()
+   if not item:return None
+   cur=c.execute("UPDATE research_jobs SET status='running',started_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP,error='' WHERE id=? AND status='queued'",(item["id"],))
+   if cur.rowcount!=1:return None
+   return dict(c.execute("SELECT * FROM research_jobs WHERE id=?",(item["id"],)).fetchone())
+ def finish_job(self,job_id,result):
+  with self.connect() as c:
+   c.execute("UPDATE research_jobs SET status='completed',result_json=?,updated_at=CURRENT_TIMESTAMP,finished_at=CURRENT_TIMESTAMP WHERE id=?",(json.dumps(result or {},ensure_ascii=False,default=str),job_id))
+ def fail_job(self,job_id,error):
+  with self.connect() as c:
+   c.execute("UPDATE research_jobs SET status='failed',error=?,updated_at=CURRENT_TIMESTAMP,finished_at=CURRENT_TIMESTAMP WHERE id=?",(str(error)[:2000],job_id))
+ def recover_interrupted_jobs(self):
+  with self.connect() as c:
+   c.execute("UPDATE research_jobs SET status='queued',updated_at=CURRENT_TIMESTAMP WHERE status='running'")
  def project_status(self,pid):
   p=self.project(pid); s=self.status(pid)
   p.update({"source_count":s["sources_count"],"finding_count":s["findings_count"],
