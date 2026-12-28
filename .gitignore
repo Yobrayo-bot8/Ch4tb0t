@@ -4,11 +4,12 @@ __pycache__/
 .venv/
 venv/
 .env
+.streamlit/secrets.toml
 data/
-*.sqlite
+output/
 *.sqlite3
 *.db
-downloads/
-output/
-build/
-dist/
+*.pdf
+*.epub
+*.docx
+*.zip
