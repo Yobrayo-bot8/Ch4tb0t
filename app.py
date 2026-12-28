@@ -255,202 +255,269 @@ with st.sidebar.expander("⚙️ Private Settings",expanded=False):
     st.caption(f"Database: {db_path}")
     st.warning("A local SQLite file on ephemeral hosting can be lost after restart. Configure durable private storage before relying on it.")
 
-projects=db.rows("SELECT id,name,topic,status FROM projects ORDER BY id DESC")
-tab_new,tab_work,tab_review,tab_publish=st.tabs(["New project","Research workspace","Evidence & quality","Export"])
-with tab_new:
-    st.subheader("Create a research project")
-    with st.form("new_project"):
-        name=st.text_input("Book/project title")
-        topic=st.text_area("Topic",placeholder="Describe exactly what the book should investigate")
-        audience=st.text_input("Intended reader")
-        purpose=st.text_area("Purpose and desired depth")
-        submitted=st.form_submit_button("Create project")
-    if submitted:
-        if not name.strip() or not topic.strip(): st.error("A title and topic are required.")
-        else:
-            new_pid=db.create_project(name.strip(),topic.strip(),audience.strip(),purpose.strip())
-            st.success(f"Created project #{new_pid}. Select it in the Active project list after the page refreshes.")
+# Conversational Yobrix workspace. The research engine and database remain the source of truth.
+import re
+from datetime import datetime
+from ai_providers import complete_with_fallback, AIUnavailable
+
+db.execute("""CREATE TABLE IF NOT EXISTS chat_messages(
+ id INTEGER PRIMARY KEY AUTOINCREMENT, project_id INTEGER, role TEXT NOT NULL,
+ content TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+)""")
+
+all_projects=db.rows("SELECT id,name,topic,status FROM projects ORDER BY id DESC")
+if "yobrix_messages" not in st.session_state:
+    st.session_state.yobrix_messages=[]
+if "yobrix_active_project" not in st.session_state:
+    st.session_state.yobrix_active_project=all_projects[0]["id"] if all_projects else None
+if "yobrix_wizard" not in st.session_state:
+    st.session_state.yobrix_wizard=None
+if "yobrix_exports" not in st.session_state:
+    st.session_state.yobrix_exports=[]
+
+def chat_save(role, content):
+    st.session_state.yobrix_messages.append({"role":role,"content":content})
+    if len(st.session_state.yobrix_messages)>100:
+        st.session_state.yobrix_messages=st.session_state.yobrix_messages[-100:]
+    active=st.session_state.get("yobrix_active_project")
+    if active:
+        db.execute("INSERT INTO chat_messages(project_id,role,content) VALUES(?,?,?)",
+                   (active,role,str(content)[:20000]))
+
+def assistant_reply(text):
+    chat_save("assistant",text)
+
+def current_project():
+    active=st.session_state.get("yobrix_active_project")
+    if not active: return None
+    try: return db.project(int(active))
+    except Exception: return None
+
+def project_plan(project):
+    row=db.row("SELECT data_json FROM checkpoints WHERE project_id=? AND stage='research_plan' ORDER BY id DESC LIMIT 1",(project["id"],))
+    if row:
+        try: return json.loads(row["data_json"])
+        except Exception: pass
+    plan=build_plan(project["topic"],project["audience"],project["purpose"],
+        provider if provider!="none" else None,api_key or None,model or None,
+        provider_configs,allow_fallback,task_routes)
+    db.save_checkpoint(project["id"],"research_plan","Initial research plan created",plan)
+    return plan
+
+def queue_project_research(project):
+    plan=project_plan(project)
+    questions=plan.get("questions",[])
+    queries=[f"{project['topic']} {q.get('question','')}" for q in questions if isinstance(q,dict)]
+    job=db.enqueue_job(project["id"],"research",{"query":project["topic"],"limit":20,
+        "queries":queries or None,"max_rounds":3})
+    db.save_checkpoint(project["id"],"chat_research_started",
+        "Research automatically queued from the Yobrix conversation",{"job_id":job})
+    return job
+
+def save_chat_uploads(files, caption="User-provided screenshot"):
+    project=current_project()
+    if not project: return "Start a project before attaching screenshots so I can file them correctly."
+    folder=Path("data")/"visual_evidence"/str(project["id"])
+    folder.mkdir(parents=True,exist_ok=True)
+    count=0
+    for item in files or []:
+        if item.size>8*1024*1024: continue
+        suffix=Path(item.name).suffix.lower()
+        if suffix not in {".png",".jpg",".jpeg",".webp"}: continue
+        target=folder/(uuid.uuid4().hex+suffix)
+        target.write_bytes(item.getvalue())
+        db.add_visual(project["id"],item.name,str(target),caption,"")
+        count+=1
+    return f"Saved {count} screenshot(s) to **{project['name']}**. I can use them as project visuals and evidence; please tell me what each one demonstrates if the context isn't obvious."
+
+def handle_chat(user_text):
+    text=user_text.strip()
+    low=text.lower()
+    wizard=st.session_state.get("yobrix_wizard")
+
+    if wizard:
+        field=wizard["step"]
+        if field=="title":
+            wizard["title"]=text
+            wizard["step"]="topic"
+            assistant_reply("Great. What should the book investigate? Give me the topic and the important areas you want covered.")
+            return
+        if field=="topic":
+            wizard["topic"]=text
+            wizard["step"]="audience"
+            assistant_reply("Who is the intended reader? For example, complete beginners, Kenyan small-business owners, students, or professionals.")
+            return
+        if field=="audience":
+            wizard["audience"]=text
+            wizard["step"]="purpose"
+            assistant_reply("What should readers be able to understand or do after reading it? You can also say **comprehensive beginner-to-advanced guide**.")
+            return
+        if field=="purpose":
+            wizard["purpose"]=text
+            name=wizard["title"]; topic=wizard["topic"]; audience=wizard["audience"]
+            purpose=text
+            pid=db.create_project(name,topic,audience,purpose)
+            st.session_state.yobrix_active_project=pid
+            st.session_state.yobrix_wizard=None
+            project=db.project(pid)
             try:
-                plan=build_plan(topic,audience,purpose,provider if provider!="none" else None,api_key or None,model or None,provider_configs,allow_fallback,task_routes)
-                db.save_checkpoint(new_pid,"research_plan","Initial research plan created",plan)
-                st.json(plan)
-            except Exception as exc: st.error(f"Project created, but plan generation failed: {exc}")
+                job=queue_project_research(project)
+                assistant_reply(f"Your project **{name}** is created. I've prepared its research plan and queued the first research run (job #{job}). I'll research first, save the evidence and checkpoints, then prepare the chapter structure. You can keep chatting or attach screenshots with the **＋ Add screenshots** control. Research must finish and the evidence needs review before I treat the book as ready to write.")
+            except Exception as exc:
+                assistant_reply(f"Your project **{name}** is saved, but I couldn't start its research plan: {exc}. I haven't marked research as started.")
+            return
 
-if projects:
-    labels={f"#{p['id']} · {p['name']}":p["id"] for p in projects}
-    selected=st.selectbox("Active project",list(labels))
-    pid=labels[selected]
-else: pid=None
+    if any(x in low for x in ["new project","start a project","create a project","new ebook","new e-book","write a book about","make a book about"]):
+        st.session_state.yobrix_wizard={"step":"title"}
+        assistant_reply("Absolutely. Let's start a new book. **What title should appear on the ebook?** We can refine it later.")
+        return
 
-if pid:
-    project=db.project(pid)
-    cp=db.row("SELECT data_json FROM checkpoints WHERE project_id=? AND stage='research_plan' ORDER BY id DESC LIMIT 1",(pid,))
-    plan=json.loads(cp["data_json"]) if cp else build_plan(project["topic"],project["audience"],project["purpose"])
-    with tab_work:
-        st.subheader(project["name"]); st.write(project["topic"])
-        st.markdown("**Research plan**"); st.json(plan)
-        st.markdown("**Research sources**")
-        urls_text=st.text_area("Known public URLs (one per line)",height=90)
-        limit=st.slider("Search results per research question",5,30,15,5)
-        max_rounds=st.slider("Research passes (bounded)",1,4,2)
-        if st.button("Queue / continue research",type="primary"):
-            urls=[u.strip() for u in urls_text.splitlines() if u.strip()]
-            questions=plan.get("questions",[])
-            queries=[f"{project['topic']} {q.get('question','')}" for q in questions if isinstance(q,dict)]
-            job_id=db.enqueue_job(pid,"research",{"query":project["topic"],"urls":urls or None,
-                "limit":limit,"queries":queries or None,"max_rounds":max_rounds})
-            st.success(f"Research job #{job_id} queued. It runs in the background; source records and checkpoints are saved.")
-        st.subheader("Research jobs")
-        jobs=db.list_jobs(pid,10)
-        if jobs:
-            st.dataframe([{"job":j["id"],"status":j["status"],"created":j["created_at"],
-                           "error":j["error"] or "",
-                           "result":j["result_json"] if j["status"]=="completed" else ""} for j in jobs],
-                         use_container_width=True)
-        if st.button("Refresh job status"):
-            st.rerun()
-        st.info("Research runs in a background worker with persistent job records. If the app process restarts, interrupted jobs are re-queued; processed URLs and checkpoints are retained. The hosting process must remain alive for active work.")
-        status=db.status(pid)
-        c1,c2,c3=st.columns(3); c1.metric("Sources",status["sources_count"]); c2.metric("Findings",status["findings_count"]); c3.metric("Checkpoints",status["checkpoints_count"])
-        st.dataframe(db.rows("SELECT id,title,url,status,error FROM sources WHERE project_id=? ORDER BY id DESC",(pid,)),use_container_width=True)
-        gate_report=assess(db,pid,plan)
-        human_approved=st.checkbox("I have personally reviewed the sources, evidence, dates, conflicts and remaining gaps.")
-        if st.button("Record research verification date",disabled=not human_approved):
-            verified_at=db.record_verification(pid)
-            st.success(f"Research review recorded: {verified_at}. This records your review; it does not independently certify factual accuracy.")
-        st.json(gate_report)
-        if st.button("Create / refresh chapter outline",disabled=not (gate_report["candidate_ready"] and human_approved)):
-            create_outline(db,pid)
-            db.save_checkpoint(pid,"human_research_approval","User confirmed manual evidence review")
-            st.success("Outline saved after the research gate and manual review confirmation.")
-        chapters=db.rows("SELECT id,number,title,objective,status FROM chapters WHERE project_id=? ORDER BY number",(pid,))
-        if chapters:
-            st.dataframe(chapters,use_container_width=True)
-            if st.button("Create basic evidence-template drafts"):
-                st.warning("This is a placeholder draft generator, not full book writing.")
-                try: st.write(f"Created {draft_chapters(db,pid)} working chapter drafts.")
-                except Exception as exc: st.error(str(exc))
+    project=current_project()
+    if not project and any(x in low for x in ["research","draft","write","export","status","continue"]):
+        assistant_reply("Let's create a project first. Tell me **'Start a new project'** and I'll guide you through the details.")
+        return
+
+    if project and any(x in low for x in ["status","progress","how far","what have you done","update me"]):
+        status=db.status(project["id"])
+        jobs=db.list_jobs(project["id"],5)
+        latest=jobs[0] if jobs else None
+        state=(f"The latest research job is **{latest['status']}**" if latest else "No research job has been queued yet.")
+        assistant_reply(f"Here's the progress on **{project['name']}**:\n\n- Sources collected: **{status['sources_count']}**\n- Evidence findings: **{status['findings_count']}**\n- Saved checkpoints: **{status['checkpoints_count']}**\n- {state}\n\nThese counts show saved work, not proof that every research question is fully answered.")
+        return
+
+    if project and any(x in low for x in ["research","continue researching","find sources","keep researching"]):
+        try:
+            job=queue_project_research(project)
+            assistant_reply(f"I've queued another research pass for **{project['name']}** (job #{job}). Previously processed sources are retained, and the worker can continue building on the saved project evidence.")
+        except Exception as exc: assistant_reply(f"I couldn't queue research: {exc}")
+        return
+
+    if project and any(x in low for x in ["i reviewed","i have reviewed","sources are reviewed","reviewed the sources"]):
+        try:
+            plan=project_plan(project); report=assess(db,project["id"],plan)
+            if not report.get("candidate_ready"):
+                assistant_reply("Thanks. The research gate still shows gaps, so I won't pretend the evidence is complete. We should run another research pass or explicitly document unresolved gaps before drafting.")
+                return
+            db.record_verification(project["id"],"User confirmed manual review of research sources, evidence, dates, conflicts and gaps.")
+            create_outline(db,project["id"])
+            assistant_reply("Thanks. I've recorded your review and created the chapter outline. Next, say **'Draft the ebook'** and I'll generate the chapters from the stored evidence, preserving source markers and noting gaps.")
+        except Exception as exc: assistant_reply(f"I couldn't complete the outline step: {exc}")
+        return
+
+    if project and any(x in low for x in ["draft the ebook","write the ebook","draft the book","write the book","create the chapters"]):
+        try:
+            chapters=db.rows("SELECT id,number,title,status FROM chapters WHERE project_id=? ORDER BY number",(project["id"],))
+            if not chapters:
+                plan=project_plan(project); report=assess(db,project["id"],plan)
+                if not report.get("candidate_ready"):
+                    assistant_reply("I don't have a research-ready outline yet. I'll need to continue research and then have you review the sources before full drafting. Say **'Continue research'** to run another pass.")
+                    return
+                assistant_reply("The research gate is ready for your review. Please inspect the sources and evidence, then tell me **'I have reviewed the sources'**. I won't silently skip that quality checkpoint.")
+                return
+            if provider=="none" or not any(c.get("api_key") for c in provider_configs.values()):
+                assistant_reply("The project has an outline, but no AI provider is configured. Open **Private Settings** and connect a provider before asking me to draft.")
+                return
+            from ai_writer import draft_all_chapters_with_ai
+            with st.spinner("Yobrix is drafting chapters from the saved evidence and checkpointing progress..."):
+                completed=draft_all_chapters_with_ai(db,project["id"],provider,api_key,model or None,
+                    provider_configs,allow_fallback,task_routes)
+            assistant_reply(f"Drafting pass finished for **{len(completed)} chapter(s)**. The chapters are saved with checkpoints. Please review citations and research gaps; then say **'Export PDF'** when you're ready.")
+        except Exception as exc: assistant_reply(f"Drafting stopped: {exc}. Any completed chapter checkpoints remain saved.")
+        return
+
+    if project and any(x in low for x in ["export pdf","download pdf","make pdf","compile the ebook","export the ebook"]):
+        try:
+            chapters=db.rows("SELECT id,number,title,body,status FROM chapters WHERE project_id=? ORDER BY number",(project["id"],))
+            if not chapters or not any((c.get("body") or "").strip() for c in chapters):
+                assistant_reply("The book doesn't have drafted chapter content yet. Ask me to **Draft the ebook** first.")
+                return
+            paths=publish(db,project["id"],["pdf"])
+            st.session_state.yobrix_exports=paths
+            assistant_reply("Your PDF has been compiled. Use the download link just below the conversation. This is a research-based draft: check current facts, citations and visual permissions before sharing or publishing.")
+        except Exception as exc: assistant_reply(f"I couldn't compile the PDF: {exc}")
+        return
+
+    if project and any(x in low for x in ["attach","screenshot","image","picture"]):
+        assistant_reply("Use **＋ Add screenshots** below the conversation to attach PNG, JPG or WEBP images to this project. Please avoid uploading passwords, personal IDs or private account details.")
+        return
+
+    if project:
+        try:
             if provider!="none" and any(c.get("api_key") for c in provider_configs.values()):
-                chosen=st.selectbox("Chapter for AI-assisted drafting",[(c["id"],f"{c['number']}. {c['title']}") for c in chapters],format_func=lambda x:x[1])
-                if st.button("Generate evidence-bounded AI chapter draft"):
-                    try:
-                        from ai_writer import draft_chapter_with_ai
-                        with st.spinner("Drafting from stored evidence only..."):
-                            draft=draft_chapter_with_ai(db,pid,chosen[0],provider,api_key,model or None,provider_configs,allow_fallback,task_routes)
-                        st.markdown(draft)
-                        st.warning("AI output is an unverified draft. Check every factual statement against its original source.")
-                    except Exception as exc: st.error(f"AI drafting failed: {exc}")
-                if st.button("Draft all chapters with AI (checkpointed)"):
-                    try:
-                        from ai_writer import draft_all_chapters_with_ai
-                        with st.spinner("Drafting the book chapter by chapter and saving each checkpoint..."):
-                            completed=draft_all_chapters_with_ai(db,pid,provider,api_key,model or None,provider_configs,allow_fallback,task_routes)
-                        st.success(f"Drafted {len(completed)} chapters. Review all citations and research gaps before export.")
-                        st.json(completed)
-                    except Exception as exc: st.error(f"Full-book drafting stopped: {exc}")
+                context={"project":{k:project.get(k) for k in ("name","topic","audience","purpose","status")},
+                         "status":db.status(project["id"]),
+                         "latest_jobs":[{k:j.get(k) for k in ("kind","status","error")} for j in db.list_jobs(project["id"],3)]}
+                prompt=("You are Yobrix, a clear, friendly research-and-ebook assistant. Reply naturally and concisely. "
+                    "The app's available actions are project setup, queuing research, checking saved status, evidence review, "
+                    "chapter drafting and PDF export. Do not claim to perform an action unless the app actually did it. "
+                    "Do not invent research findings, sources, citations, screenshots, or progress. If the user asks for an action "
+                    "that needs a command, tell them the exact phrase to use. Ask only one necessary follow-up question.\n"
+                    f"Project context: {json.dumps(context,ensure_ascii=False)}\nUser: {text}")
+                answer,_,_=complete_with_fallback(provider_configs,provider,prompt,
+                    model_overrides=model_overrides,allow_fallback=allow_fallback)
+                assistant_reply(answer)
+            else:
+                assistant_reply("I'm here. I can help manage this ebook project. Try **'Continue research'**, **'Show project status'**, **'I have reviewed the sources'**, **'Draft the ebook'**, or **'Export PDF'**. Connect an AI provider in Private Settings for open-ended conversation.")
+        except Exception as exc:
+            assistant_reply(f"I couldn't reach the configured AI provider just now: {exc}. Your project data remains saved.")
+    else:
+        assistant_reply("Hi, I'm Yobrix. Tell me what kind of ebook or research project you'd like to create, and we'll build it step by step.")
 
-    with tab_review:
-        findings=db.rows("SELECT f.id,f.source_id,f.claim,f.detail,f.confidence,s.title source_title,s.url FROM findings f LEFT JOIN sources s ON s.id=f.source_id WHERE f.project_id=? ORDER BY f.id DESC",(pid,))
-        report=analyze(db,pid)
-        st.metric("Extracted evidence candidates",len(findings))
-        st.subheader("Evidence findings"); st.dataframe(findings,use_container_width=True)
-        st.subheader("Potential conflict flags"); st.json(report["review_flags"])
-        st.subheader("Research coverage"); st.json(completeness_report(plan,findings,report["source_count"]))
-        st.caption("Coverage matching is heuristic triage, not proof of completeness or accuracy.")
-        if provider!="none" and any(c.get("api_key") for c in provider_configs.values()) and st.button("AI critique of evidence"):
-            try:
-                from ai_providers import complete_for_task
-                compact=[{"id":f["id"],"claim":f["claim"],"detail":f["detail"],"source":f["url"]} for f in findings[:120]]
-                prompt="Identify unsupported claims, gaps, conflicts, stale information and further research questions. Do not claim to have opened or verified the source URLs.\n"+json.dumps({"plan":plan,"findings":compact},ensure_ascii=False)
-                with st.spinner("Reviewing evidence..."):
-                    critique,used_provider,used_model=complete_for_task("quality_review",provider_configs,prompt,preferred_provider=provider,model_overrides=model_overrides,task_routes=task_routes,allow_fallback=allow_fallback)
-                st.markdown(critique); db.save_checkpoint(pid,"ai_evidence_critique","AI critique generated",{"provider":used_provider,"model":used_model,"critique":critique})
-            except Exception as exc: st.error(f"AI review failed: {exc}")
-        st.divider()
-        st.subheader("Visual evidence and screenshots")
-        st.caption("Upload genuine screenshots you are allowed to use. The app keeps the image with this private research project; do not upload passwords, personal IDs or private account information.")
-        uploaded=st.file_uploader("Add screenshots or reference images",type=["png","jpg","jpeg","webp"],accept_multiple_files=True)
-        visual_caption=st.text_input("What does this screenshot show?")
-        visual_url=st.text_input("Public page URL shown (optional)")
-        if uploaded and st.button("Save visual evidence"):
-            folder=Path("data")/"visual_evidence"/str(pid)
-            folder.mkdir(parents=True,exist_ok=True)
-            saved=0
-            for item in uploaded:
-                if item.size>8*1024*1024:
-                    st.warning(item.name+" is over the 8 MB limit and was skipped.");continue
-                suffix=Path(item.name).suffix.lower()
-                filename=uuid.uuid4().hex+suffix
-                target=folder/filename
-                target.write_bytes(item.getvalue())
-                db.add_visual(pid,item.name,str(target),visual_caption,visual_url)
-                saved+=1
-            st.success(f"Saved {saved} visual evidence file(s).")
-        visuals=db.list_visuals(pid)
-        for visual in visuals:
-            file=Path(visual["file_path"])
-            if file.exists():
-                st.image(str(file),caption=(visual["caption"] or visual["filename"]),use_container_width=True)
-                if visual["source_url"]:st.caption(visual["source_url"])
-        if st.button("Read text from screenshots (OCR)"):
-            try:
-                from ocr import extract_image_text
-                extracted=0
-                for visual in visuals:
-                    image_path=Path(visual["file_path"])
-                    if not image_path.is_file():
-                        continue
-                    text=extract_image_text(image_path)
-                    if len(text.strip())<20:
-                        continue
-                    marker="OCR screenshot: "+visual["filename"]
-                    source_url=visual["source_url"] or ("uploaded-screenshot://"+str(visual["id"]))
-                    exists=db.row("SELECT id FROM findings WHERE project_id=? AND source_url=? AND evidence LIKE '%OCR extracted%' LIMIT 1",(pid,source_url))
-                    if exists:
-                        continue
-                    source_id=db.add_source(pid,marker,source_url,"user_screenshot",
-                                            "User-provided screenshot; OCR text is unverified.")
-                    import hashlib
-                    digest=hashlib.sha256(text.encode("utf-8")).hexdigest()
-                    db.execute("UPDATE sources SET status='processed',summary=?,excerpt=?,content_hash=? WHERE id=?",
-                               (text[:2400],text[:12000],digest,source_id))
-                    db.add_finding(pid,marker,text[:12000],source_url,
-                                   "low",source_id,"OCR extracted from user-provided screenshot; manually verify text and context.")
-                    extracted+=1
-                st.success(f"Extracted text from {extracted} screenshot(s). OCR text is unverified and now appears in the evidence review.")
-            except Exception as exc:
-                st.error(f"OCR could not run: {exc}. The host needs the Tesseract OCR system package.")
-        st.subheader("Illustrative diagrams")
-        if st.button("Generate chapter roadmap diagram"):
-            try:
-                from visuals import generate_outline_roadmap
-                chapter_rows=db.rows("SELECT number,title,objective FROM chapters WHERE project_id=? ORDER BY number",(pid,))
-                if not chapter_rows:
-                    st.warning("Create the chapter outline first.")
-                else:
-                    folder=Path("data")/"visual_evidence"/str(pid)
-                    target=folder/"chapter-roadmap.png"
-                    generate_outline_roadmap(chapter_rows,target)
-                    db.add_visual(pid,"chapter-roadmap.png",str(target),"Illustrative chapter roadmap; not factual evidence","")
-                    st.success("Roadmap diagram generated and added to the book's visual evidence.")
-                    st.image(str(target),caption="Illustrative chapter roadmap",use_container_width=True)
-            except Exception as exc:
-                st.error(f"Diagram generation failed: {exc}")
-        st.subheader("Structural verification"); st.json(verify(db,pid))
+st.markdown("""
+<style>
+.yb-hero{padding:20px 24px;border:1px solid rgba(125,211,252,.18);border-radius:24px;
+background:linear-gradient(120deg,rgba(9,25,49,.78),rgba(39,20,67,.62));
+box-shadow:0 18px 55px rgba(0,0,0,.25),inset 0 1px rgba(255,255,255,.08);backdrop-filter:blur(22px)}
+.yb-muted{color:#9fb2ce;font-size:.92rem}
+[data-testid="stChatMessage"]{background:linear-gradient(140deg,rgba(20,33,58,.66),rgba(20,17,42,.58));
+border:1px solid rgba(145,180,230,.13);border-radius:20px;padding:12px 16px;margin:.65rem 0;
+backdrop-filter:blur(18px)}
+[data-testid="stChatInput"]{border:1px solid rgba(70,200,255,.3);border-radius:22px;
+background:rgba(10,18,37,.78);box-shadow:0 10px 36px rgba(0,0,0,.22)}
+</style>
+""",unsafe_allow_html=True)
 
-    with tab_publish:
-        st.subheader("Version history")
-        st.dataframe(db.list_versions(pid),use_container_width=True)
-        st.caption("Only compact version metadata is retained; exported book files remain temporary.")
-        st.warning("Only export after reviewing research gaps, conflicts, citations and current facts. Current QA does not prove factual accuracy.")
-        formats=st.multiselect("Formats",["pdf","docx","epub","md"],default=["pdf"])
-        if st.button("Generate temporary export"):
-            try:
-                paths=publish(db,pid,formats)
-                for path in paths:
-                    file=Path(path)
-                    st.download_button(f"Download {file.name}",file.read_bytes(),file_name=file.name)
-                st.info("Files remain in output/ until the cleanup task removes expired files. Immediate deletion after download is not implemented.")
-            except Exception as exc: st.error(f"Export failed: {exc}")
+st.markdown('<div class="yb-hero"><div style="font-size:11px;letter-spacing:3px;color:#67e8f9;font-weight:700">YOUR PRIVATE AI RESEARCH PARTNER</div><h1 style="margin:.35rem 0">What are we creating today?</h1><div class="yb-muted">Talk naturally. Yobrix researches, organises evidence and helps turn it into a polished ebook.</div></div>',unsafe_allow_html=True)
+
+if all_projects:
+    names={f"{p['name']}  ·  {p['status']}":p["id"] for p in all_projects}
+    active=st.session_state.get("yobrix_active_project")
+    current_label=next((k for k,v in names.items() if v==active),None)
+    selected_label=st.selectbox("Current project",list(names),index=list(names).index(current_label) if current_label else 0)
+    st.session_state.yobrix_active_project=names[selected_label]
+    project=current_project()
+    if project:
+        status=db.status(project["id"])
+        jobs=db.list_jobs(project["id"],1)
+        latest=jobs[0] if jobs else None
+        state=latest["status"] if latest else "not started"
+        st.caption(f"Working on **{project['name']}** · {status['sources_count']} sources · {status['findings_count']} evidence notes · research: {state}")
 else:
-    st.info("Create a project to begin.")
+    st.caption("No active project yet · Start by telling Yobrix what you want to create.")
+
+if not st.session_state.yobrix_messages:
+    st.session_state.yobrix_messages=[{"role":"assistant","content":"Hi, I'm **Yobrix**. 😎 What would you like to research or turn into an ebook? Say **'Start a new project'** and I'll ask you for the details one at a time."}]
+
+for message in st.session_state.yobrix_messages:
+    with st.chat_message(message["role"],avatar="✨" if message["role"]=="assistant" else "🧑"):
+        st.markdown(message["content"])
+
+with st.expander("＋ Add screenshots",expanded=False):
+    st.caption("Attach screenshots or reference images to the active project. PNG, JPG and WEBP; maximum 8 MB each.")
+    upload_files=st.file_uploader("Choose images",type=["png","jpg","jpeg","webp"],accept_multiple_files=True,key="yobrix_chat_upload")
+    upload_caption=st.text_input("What should Yobrix know about these images? (optional)",key="yobrix_upload_caption")
+    if st.button("Attach to this project",disabled=not upload_files):
+        result=save_chat_uploads(upload_files,upload_caption or "User-provided screenshot")
+        assistant_reply(result)
+        st.rerun()
+
+for path in st.session_state.yobrix_exports:
+    file=Path(path)
+    if file.is_file():
+        st.download_button("⬇ Download finished PDF",file.read_bytes(),file_name=file.name,
+                           mime="application/pdf",key="download_"+file.name)
+
+if prompt:=st.chat_input("Message Yobrix…"):
+    chat_save("user",prompt)
+    handle_chat(prompt)
+    st.rerun()
