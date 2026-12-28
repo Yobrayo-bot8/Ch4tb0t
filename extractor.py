@@ -28,7 +28,7 @@ def _allowed_by_robots(url):
     parsed=urlparse(url); robots=f"{parsed.scheme}://{parsed.netloc}/robots.txt"
     parser=RobotFileParser(); parser.set_url(robots)
     try: parser.read(); return parser.can_fetch(USER_AGENT,url)
-    except Exception:return True
+    except Exception:return False
 
 def fetch_url(url,timeout=25,max_bytes=5_000_000):
     parsed=urlparse(url)
@@ -49,8 +49,25 @@ def extract_url(url):
             reader=PdfReader(io.BytesIO(data)); text="\n".join(p.extract_text() or "" for p in reader.pages)
             title=reader.metadata.title if reader.metadata and reader.metadata.title else url
         except ImportError as exc:raise RuntimeError("PDF extraction requires pypdf") from exc
-    elif content_type in ("text/plain","text/markdown","application/json"):
+    elif content_type in ("text/plain","text/markdown","application/json","text/csv","application/csv","application/xml","text/xml"):
         text=data.decode("utf-8","replace"); title=url
+    elif content_type in ("application/vnd.openxmlformats-officedocument.wordprocessingml.document",) or url.lower().endswith(".docx"):
+        import io
+        from docx import Document
+        document=Document(io.BytesIO(data))
+        text="\\n".join(p.text for p in document.paragraphs)
+        title=url
+    elif content_type in ("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",) or url.lower().endswith(".xlsx"):
+        import io
+        from openpyxl import load_workbook
+        workbook=load_workbook(io.BytesIO(data),read_only=True,data_only=True)
+        chunks=[]
+        for sheet in workbook.worksheets:
+            chunks.append("SHEET: "+sheet.title)
+            for row in sheet.iter_rows(values_only=True):
+                values=[str(v) for v in row if v is not None]
+                if values:chunks.append(" | ".join(values))
+        text="\\n".join(chunks);title=url
     else:
         parser=TextExtractor(); parser.feed(data.decode("utf-8","replace"))
         title=" ".join(parser.title).strip() or url; text=" ".join(parser.parts)
