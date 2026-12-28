@@ -64,7 +64,8 @@ class ResearchDB:
  def list_visuals(self,pid): return self.rows("SELECT * FROM visual_evidence WHERE project_id=? ORDER BY id DESC",(pid,))
  def add_task(self,pid,title,notes=""):
   with self.connect() as c:
-   cur=c.execute("INSERT INTO tasks(project_id,title,notes) VALUES(?,?,?)",(pid,title,notes)); return int(cur.lastrowid)\n def project_status(self,pid):
+   cur=c.execute("INSERT INTO tasks(project_id,title,notes) VALUES(?,?,?)",(pid,title,notes)); return int(cur.lastrowid)
+ def project_status(self,pid):
   p=self.project(pid); s=self.status(pid)
   p.update({"source_count":s["sources_count"],"finding_count":s["findings_count"],
             "task_count":self.row("SELECT COUNT(*) n FROM tasks WHERE project_id=?",(pid,))["n"],
