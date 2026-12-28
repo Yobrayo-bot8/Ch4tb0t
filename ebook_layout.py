@@ -114,8 +114,9 @@ def build_pdf(dest, project, chapters, sources, visuals):
                 items=[ListItem(Paragraph(inline(x[2:].strip()),s["YBody"]),bulletColor=teal)
                     for x in block.splitlines() if x.startswith(("- ","* "))]
                 story.append(ListFlowable(items,bulletType="bullet",leftIndent=16,bulletFontSize=6,spaceAfter=8))
-            elif block.lower().startswith(("research gap:","evidence limitation:","important:")):
-                story.append(Paragraph(inline(block),s["YCallout"]))
+            elif block.lower().startswith(("research gap:","evidence limitation:","important:","[visual:")):
+                label="VISUAL PLACEMENT" if block.lower().startswith("[visual:") else "EDITORIAL NOTE"
+                story.append(Paragraph("<b>"+label+"</b><br/>"+inline(block),s["YCallout"]))
             else: story.append(Paragraph(inline(block),s["YBody"]))
         # Match user-supplied image captions to chapter keywords for contextual placement.
         chapter_words=set(re.findall(r"[a-z]{4,}",chapter["title"].lower()))
