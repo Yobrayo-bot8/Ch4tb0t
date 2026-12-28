@@ -24,7 +24,23 @@ def _run(db_path):
                     db, job["project_id"], payload.get("query", ""),
                     urls=payload.get("urls"), limit=payload.get("limit", 12),
                     queries=payload.get("queries"), max_rounds=payload.get("max_rounds", 2))
-                db.finish_job(job["id"], result)
+                # A pass that found no usable material must never be reported as a successful research run.
+                processed=int(result.get("processed",0) or 0)
+                failed=int(result.get("failed",0) or 0)
+                candidates=int(result.get("candidates",0) or 0)
+                reused=int(result.get("already_processed",0) or 0)
+                if processed==0 and reused==0:
+                    errors=result.get("connector_errors",[]) or []
+                    detail=("No source candidates were discovered." if candidates==0
+                            else f"{candidates} candidates were found, but none could be extracted ({failed} failed).")
+                    if errors:
+                        detail+=" Connector errors: "+" | ".join(str(x) for x in errors[:6])
+                    db.fail_job(job["id"],detail)
+                    db.log(job["project_id"],"Research did not produce usable sources: "+detail,"error")
+                else:
+                    db.finish_job(job["id"], result)
+                    db.log(job["project_id"],
+                        f"Research job {job['id']} finished: {processed} sources extracted, {failed} failed, {reused} already processed.")
             except Exception as exc:
                 db.fail_job(job["id"], exc)
                 db.log(job["project_id"], f"Research job {job['id']} failed: {exc}", "error")
