@@ -1,60 +1,109 @@
+"""Multi-source research coordinator with resumable source-level checkpoints."""
 from __future__ import annotations
 import re
 from urllib.parse import urlparse
-from extractor import extract_url
 from database import ResearchDB
+from extractor import extract_url
+from source_registry import normalize
 
-def discover(query, limit=12):
-    """Search public web results; does not bypass access controls."""
-    try:
-        from ddgs import DDGS
-    except ImportError:
-        raise RuntimeError("Install search dependencies with pip install -r requirements.txt")
-    results=[]
+def discover(query,limit=12):
+    """DuckDuckGo search through DDGS; public search results only."""
+    try: from ddgs import DDGS
+    except ImportError as exc: raise RuntimeError("Install dependencies with pip install -r requirements.txt") from exc
+    out=[]
     with DDGS() as ddgs:
-        for r in ddgs.text(query,max_results=limit):
-            url=r.get("href") or r.get("url")
-            if url and urlparse(url).scheme in ("http","https"):
-                results.append({"url":url,"title":r.get("title",""),"snippet":r.get("body","")})
-    return results
+        for row in ddgs.text(query,max_results=limit):
+            item=normalize({"url":row.get("href") or row.get("url"),"title":row.get("title",""),"snippet":row.get("body","")})
+            if item:out.append(item)
+    return out
 
-def _summary(text,max_chars=1600):
-    parts=[re.sub(r"\s+"," ",p).strip() for p in re.split(r"(?<=[.!?])\s+|\n+",text) if len(p.strip())>65]
-    return " ".join(parts[:8])[:max_chars]
+def _summary(text,max_chars=2400):
+    parts=[re.sub(r"\\s+"," ",p).strip() for p in re.split(r"(?<=[.!?])\\s+|\\n+",text) if len(p.strip())>65]
+    return " ".join(parts[:14])[:max_chars]
 
-def research_project(db:ResearchDB,pid:int,query:str,urls=None,limit=12,queries=None):
-    """Resume-safe at source level: processed URLs are not re-fetched; failures can be retried."""
-    db.project(pid)
-    search_queries=list(dict.fromkeys([q.strip() for q in (queries or [query]) if q and q.strip()]))
-    candidates=[{"url":u,"title":"","snippet":""} for u in (urls or [])]
-    for q in search_queries:
-        db.log(pid,"Searching: "+q)
-        candidates.extend(discover(q,limit))
-    db.save_checkpoint(pid,"discovery",f"Collected {len(candidates)} candidates",{"queries":search_queries})
+def discover_all(query,limit=12,include_academic=True,include_official=True,include_video=True):
+    """Collect from independent free discovery endpoints; connector failures are recorded, not fatal."""
+    results=[]; errors=[]
+    try: results.extend(discover(query,limit))
+    except Exception as exc: errors.append("web search: "+str(exc))
+    if include_academic:
+        try:
+            from academic_research import search_academic
+            results.extend(search_academic(query,min(limit,10)))
+        except Exception as exc: errors.append("Crossref: "+str(exc))
+    if include_official:
+        try:
+            from official_sources import search_official
+            results.extend(search_official(query,min(limit,10)))
+        except Exception as exc: errors.append("official search: "+str(exc))
+    if include_video:
+        try:
+            from youtube_research import search_youtube
+            results.extend(search_youtube(query,min(limit,8)))
+        except Exception as exc: errors.append("YouTube discovery: "+str(exc))
     unique={}
-    for item in candidates: unique.setdefault(item["url"],item)
+    for item in results:
+        clean=normalize(item)
+        if clean and clean["url"] not in unique:unique[clean["url"]]=clean
+    return list(unique.values()),errors
+
+def research_project(db:ResearchDB,pid:int,query:str,urls=None,limit=12,queries=None,
+                     crawl_pages=12,crawl_depth=1,include_academic=True,include_official=True,include_video=True):
+    """Search, expand public same-site links, extract accessible material and checkpoint every source."""
+    db.project(pid)
+    search_queries=list(dict.fromkeys(q.strip() for q in (queries or [query]) if q and q.strip()))
+    candidates=[]
+    for url in urls or []:
+        item=normalize({"url":url,"title":url})
+        if item:candidates.append(item)
+    errors=[]
+    for q in search_queries:
+        db.log(pid,"Searching across public source connectors: "+q)
+        found,connector_errors=discover_all(q,limit,include_academic,include_official,include_video)
+        candidates.extend(found);errors.extend(connector_errors)
+        db.save_checkpoint(pid,"discovery",f"Discovered {len(found)} candidate sources for one research question",{"query":q,"connector_errors":connector_errors})
+    # Bounded same-domain crawl from a small set of initial website URLs.
+    seeds=[x["url"] for x in candidates if x.get("source_type") in {"website","official"}][:5]
+    if seeds and crawl_pages:
+        try:
+            from website_crawler import crawl
+            crawled=crawl(seeds,max_pages=min(int(crawl_pages),40),max_depth=min(int(crawl_depth),2))
+            candidates.extend(normalize(x) for x in crawled if normalize(x))
+        except Exception as exc:errors.append("website crawler: "+str(exc))
+    unique={}
+    for item in candidates:
+        clean=normalize(item)
+        if clean:unique.setdefault(clean["url"],clean)
+    db.save_checkpoint(pid,"discovery_complete",f"Collected {len(unique)} unique candidate URLs",{"queries":search_queries,"connector_errors":errors})
     attempted=processed=failed=skipped=0
     for url,item in unique.items():
         existing=db.row("SELECT id,status FROM sources WHERE project_id=? AND url=? ORDER BY id DESC LIMIT 1",(pid,url))
         if existing and existing["status"]=="processed":
-            skipped+=1; continue
-        sid=existing["id"] if existing else db.add_source(pid,item.get("title",""),url)
-        db.execute("UPDATE sources SET status='processing',error='' WHERE id=?",(sid,))
+            skipped+=1;continue
+        sid=existing["id"] if existing else db.add_source(pid,item.get("title",""),url,item.get("source_type","website"))
+        db.execute("UPDATE sources SET status='processing',error='',source_type=? WHERE id=?",(item.get("source_type","website"),sid))
         attempted+=1
         try:
-            doc=extract_url(url); summary=_summary(doc["text"])
-            db.execute("UPDATE sources SET title=?,status='processed',summary=?,excerpt=?,content_hash=?,error='' WHERE id=?",
-                       (doc["title"],summary,doc["text"][:2200],doc["hash"],sid))
-            # Extractive snippets are evidence candidates, not independently verified facts.
-            for sentence in re.split(r"(?<=[.!?])\s+",summary):
+            if item.get("source_type")=="video":
+                from youtube_research import get_transcript
+                text=get_transcript(url)
+                if len(text)<100:raise ValueError("Accessible transcript is too short to use")
+                import hashlib
+                doc={"title":item.get("title") or url,"text":text,"hash":hashlib.sha256(text.encode()).hexdigest(),"published_at":None}
+            else:doc=extract_url(url)
+            summary=_summary(doc["text"])
+            db.execute("UPDATE sources SET title=?,status='processed',summary=?,excerpt=?,content_hash=?,error='',published_at=? WHERE id=?",
+                       (doc.get("title") or item.get("title") or url,summary,doc["text"][:12000],doc["hash"],doc.get("published_at"),sid))
+            sentences=re.split(r"(?<=[.!?])\\s+",summary)
+            for sentence in sentences:
                 sentence=sentence.strip()
                 if len(sentence)>75:
-                    db.execute("INSERT INTO findings(project_id,source_id,claim,detail,confidence,evidence) VALUES(?,?,?,?,?,?)",
-                               (pid,sid,sentence[:240],sentence,"low",f"Extracted text; review against source {url}"))
-            processed+=1; db.log(pid,f"Extracted source {sid}: {doc['title']}")
+                    db.execute("INSERT INTO findings(project_id,source_id,claim,detail,source_url,confidence,evidence) VALUES(?,?,?,?,?,?,?)",
+                               (pid,sid,sentence[:300],sentence,url,"low","Extracted candidate; verify in full source before treating as a fact."))
+            processed+=1;db.log(pid,f"Extracted source {sid}: {doc.get('title') or url}")
         except Exception as exc:
-            failed+=1
-            db.execute("UPDATE sources SET status='failed',error=? WHERE id=?",(str(exc)[:500],sid))
+            failed+=1;db.execute("UPDATE sources SET status='failed',error=? WHERE id=?",(str(exc)[:500],sid))
             db.log(pid,f"Could not process {url}: {exc}","warning")
         db.save_checkpoint(pid,"extraction",f"Processed {processed}; failed {failed}; skipped {skipped}",{"last_url":url})
-    return {"candidates":len(unique),"attempted":attempted,"processed":processed,"failed":failed,"already_processed":skipped}
+    db.save_checkpoint(pid,"research_run_complete","Source collection and extraction pass finished",{"candidate_count":len(unique),"attempted":attempted,"processed":processed,"failed":failed,"skipped":skipped,"connector_errors":errors})
+    return {"candidates":len(unique),"attempted":attempted,"processed":processed,"failed":failed,"already_processed":skipped,"connector_errors":errors}
