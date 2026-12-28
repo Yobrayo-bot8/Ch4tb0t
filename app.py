@@ -35,7 +35,7 @@ db_path=os.getenv("RESEARCH_DB_PATH","data/research_memory.sqlite3")
 db=ResearchDB(db_path); db.init()
 with st.sidebar:
     st.subheader("AI provider")
-    provider=st.selectbox("Provider",["None (manual/basic)","OpenAI","Gemini"])
+    provider=st.selectbox("Provider",["None (manual/basic)","Groq (free tier, quota-limited)","Gemini","OpenAI"])
     api_key=st.text_input("API key (session only)",type="password",help="Not written to the project database.")
     model=st.text_input("Model override (optional)",placeholder="Use provider default")
     st.caption("API usage may cost money. Provider quotas and model availability vary.")
