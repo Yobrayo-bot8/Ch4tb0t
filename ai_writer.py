@@ -1,5 +1,5 @@
 """Evidence-bounded chapter drafting with explicit source context and limitations."""
-from ai_providers import complete, complete_with_fallback
+from ai_providers import complete, complete_for_task
 import re
 from database import ResearchDB
 
@@ -21,13 +21,15 @@ def _relevant_evidence(chapter,evidence,limit=35):
     chosen=[item for score,item in ranked if score>0][:limit]
     return chosen or evidence[:min(limit,len(evidence))]
 
-def _generate(prompt,provider,api_key,model,provider_configs,allow_fallback):
+def _generate(prompt,provider,api_key,model,provider_configs,allow_fallback,task_routes=None):
     if provider_configs:
-        return complete_with_fallback(provider_configs,provider,prompt,system=SYSTEM,allow_fallback=allow_fallback)
+        return complete_for_task("chapter_drafting",provider_configs,prompt,
+            preferred_provider=provider,model_overrides={provider:model or ""},
+            task_routes=task_routes,system=SYSTEM,allow_fallback=allow_fallback)
     return complete(provider,api_key,prompt,model,SYSTEM),provider,model or ""
 
 def draft_chapter_with_ai(db:ResearchDB,pid:int,chapter_id:int,provider:str,api_key:str="",model:str|None=None,
-                          provider_configs=None,allow_fallback=True):
+                          provider_configs=None,allow_fallback=True,task_routes=None):
     project=db.project(pid)
     chapter=db.row("SELECT * FROM chapters WHERE id=? AND project_id=?",(chapter_id,pid))
     if not chapter: raise ValueError("Chapter not found in this project.")
@@ -49,14 +51,14 @@ EVIDENCE RECORDS (extractive candidates; verify against original pages):
 {compact}
 
 Write a comprehensive chapter draft for this objective. Use only the supplied evidence. Add a final section called "Evidence limitations and research still needed". Cite source markers only when supported by the supplied record. Do not fabricate detail."""
-    text,used_provider,used_model=_generate(prompt,provider,api_key,model,provider_configs,allow_fallback)
+    text,used_provider,used_model=_generate(prompt,provider,api_key,model,provider_configs,allow_fallback,task_routes)
     db.execute("UPDATE chapters SET body=?,status='ai_draft_needs_review' WHERE id=?",(text,chapter_id))
     db.save_checkpoint(pid,"ai_drafting",f"AI draft generated for chapter {chapter['number']}",
                        {"provider":used_provider,"model":used_model,"chapter_id":chapter_id})
     return text
 
 def draft_all_chapters_with_ai(db:ResearchDB,pid:int,provider:str,api_key:str="",model:str|None=None,
-                               provider_configs=None,allow_fallback=True):
+                               provider_configs=None,allow_fallback=True,task_routes=None):
     chapters=db.rows("SELECT id,number,title,body,status FROM chapters WHERE project_id=? ORDER BY number",(pid,))
     if not chapters: raise ValueError("Create the chapter outline before drafting.")
     completed=[]
@@ -64,7 +66,7 @@ def draft_all_chapters_with_ai(db:ResearchDB,pid:int,provider:str,api_key:str=""
         if chapter["body"] and chapter["status"]=="ai_draft_needs_review":
             completed.append({"chapter":chapter["number"],"title":chapter["title"],"characters":len(chapter["body"]),"resumed":True})
             continue
-        text=draft_chapter_with_ai(db,pid,chapter["id"],provider,api_key,model,provider_configs,allow_fallback)
+        text=draft_chapter_with_ai(db,pid,chapter["id"],provider,api_key,model,provider_configs,allow_fallback,task_routes)
         completed.append({"chapter":chapter["number"],"title":chapter["title"],"characters":len(text),"resumed":False})
     db.save_checkpoint(pid,"ai_book_draft_complete",f"AI draft generated for {len(completed)} chapters",
                        {"provider":provider,"chapters":completed})
