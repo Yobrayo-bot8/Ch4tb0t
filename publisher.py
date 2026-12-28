@@ -145,5 +145,6 @@ def publish(db:ResearchDB,pid:int,formats):
    _write_epub(dest,project,chapters,sources,visuals,pid)
   else:raise ValueError(f"Unsupported format: {fmt}")
   files.append(str(dest))
+ db.record_version(pid,formats)
  db.save_checkpoint(pid,"publishing",f"Generated temporary outputs: {', '.join(formats)}")
  return files
