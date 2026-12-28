@@ -333,6 +333,9 @@ def save_chat_uploads(files, caption="User-provided screenshot"):
 def handle_chat(user_text):
     text=user_text.strip()
     low=text.lower()
+    # Normalise common voice/keyboard misspellings before routing commands.
+    low=re.sub(r"\breasearch\b|\breserch\b|\breseach\b","research",low)
+    low=re.sub(r"\bcontine\b|\bcontinoue\b","continue",low)
     wizard=st.session_state.get("yobrix_wizard")
 
     if wizard:
@@ -377,18 +380,27 @@ def handle_chat(user_text):
         assistant_reply("Let's create a project first. Tell me **'Start a new project'** and I'll guide you through the details.")
         return
 
-    if project and any(x in low for x in ["status","progress","how far","what have you done","update me"]):
+    if project and any(x in low for x in ["status","progress","how far","what have you done","update me",
+        "running task","current task","what are you doing","what is happening","what's happening","where are we","how is it going"]):
         status=db.status(project["id"])
         jobs=db.list_jobs(project["id"],5)
         latest=jobs[0] if jobs else None
-        state=(f"The latest research job is **{latest['status']}**" if latest else "No research job has been queued yet.")
-        assistant_reply(f"Here's the progress on **{project['name']}**:\n\n- Sources collected: **{status['sources_count']}**\n- Evidence findings: **{status['findings_count']}**\n- Saved checkpoints: **{status['checkpoints_count']}**\n- {state}\n\nThese counts show saved work, not proof that every research question is fully answered.")
+        state="No research job has been queued yet."
+        if latest:
+            try: result=json.loads(latest.get("result_json") or "{}")
+            except Exception: result={}
+            state=f"Latest job **#{latest['id']}** is **{latest['status']}**"
+            if result:
+                state+=f" · {result.get('processed',0)} extracted, {result.get('failed',0)} failed, {result.get('candidates',0)} candidates"
+            if latest.get("error"): state+=" · Error: "+str(latest["error"])[:500]
+        assistant_reply(f"Here's the real saved progress on **{project['name']}**:\n\n- Sources in the database: **{status['sources_count']}**\n- Evidence findings: **{status['findings_count']}**\n- Checkpoints: **{status['checkpoints_count']}**\n- {state}\n\nA completed job with zero extracted sources is not a successful research result. I'll show connector errors rather than call that finished research.")
         return
 
-    if project and any(x in low for x in ["research","continue researching","find sources","keep researching"]):
+    if project and any(x in low for x in ["research","continue","resume","keep going","carry on",
+        "work on","active one","continue working","pick up where","go on with"]):
         try:
             job=queue_project_research(project)
-            assistant_reply(f"I've queued another research pass for **{project['name']}** (job #{job}). Previously processed sources are retained, and the worker can continue building on the saved project evidence.")
+            assistant_reply(f"Got it — I'm continuing **{project['name']}**. I've queued research job **#{job}** using the active project's topic and saved research plan. I'll report the actual sources found, extracted and any connector errors in the work activity panel.")
         except Exception as exc: assistant_reply(f"I couldn't queue research: {exc}")
         return
 
@@ -471,6 +483,35 @@ def handle_chat(user_text):
 
 st.markdown("""
 <style>
+/* Mobile-first conversation readability */
+[data-testid="stChatMessage"]{
+  border:1px solid rgba(130,170,235,.17)!important;
+  border-radius:17px!important;
+  padding:14px 15px!important;
+  margin:10px 0 13px!important;
+  background:linear-gradient(145deg,rgba(22,34,61,.88),rgba(12,19,39,.9))!important;
+  box-shadow:0 8px 24px rgba(0,0,0,.16),inset 0 1px 0 rgba(255,255,255,.035)!important;
+}
+[data-testid="stChatMessage"]:has([data-testid="chatAvatarIcon-user"]){
+  background:linear-gradient(145deg,rgba(20,43,65,.94),rgba(14,27,49,.94))!important;
+  border-color:rgba(67,191,220,.22)!important;
+}
+[data-testid="stChatMessage"] [data-testid="stMarkdownContainer"]{
+  font-size:15px!important;line-height:1.72!important;color:#e3ebfa!important;
+}
+[data-testid="stChatMessage"] [data-testid="stMarkdownContainer"] p{margin-bottom:.75rem!important}
+[data-testid="stChatMessage"] [data-testid="stMarkdownContainer"] ul,
+[data-testid="stChatMessage"] [data-testid="stMarkdownContainer"] ol{padding-left:1.35rem!important}
+[data-testid="stChatMessage"] [data-testid="stMarkdownContainer"] h1{font-size:1.45rem!important}
+[data-testid="stChatMessage"] [data-testid="stMarkdownContainer"] h2{font-size:1.22rem!important}
+[data-testid="stChatMessage"] [data-testid="stMarkdownContainer"] h3{font-size:1.08rem!important}
+[data-testid="stChatInput"]{border-radius:18px!important}
+[data-testid="stChatInput"] [data-testid="stChatInputTextArea"]{font-size:15px!important;line-height:1.5!important}
+@media(max-width:700px){
+ [data-testid="stChatMessage"]{padding:12px!important;margin:8px 0 10px!important}
+ [data-testid="stChatMessage"] [data-testid="stMarkdownContainer"]{font-size:14px!important;line-height:1.65!important}
+}
+
 /* Chat composer attachment control and more legible editorial message rhythm */
 [data-testid="stChatInput"] [data-testid="stChatInputSubmitButton"]{
   background:linear-gradient(135deg,#1bbbd5,#8062ee)!important;
