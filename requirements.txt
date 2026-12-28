@@ -1,1 +1,9 @@
-# Milestone 1 uses only the Python standard library.
+streamlit>=1.40
+ddgs>=9.0.0
+pypdf>=5.0.0
+reportlab>=4.2.0
+python-docx>=1.1.2
+youtube-transcript-api>=1.0.0
+openai>=1.50.0
+google-genai>=1.0.0
+pytest>=8.0.0
