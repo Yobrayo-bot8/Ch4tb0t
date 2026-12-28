@@ -58,5 +58,15 @@ class ResearchDB:
  def status(self,pid):
   self.project(pid)
   return {"sources_count":self.row("SELECT COUNT(*) n FROM sources WHERE project_id=?",(pid,))["n"],"findings_count":self.row("SELECT COUNT(*) n FROM findings WHERE project_id=?",(pid,))["n"],"checkpoints_count":self.row("SELECT COUNT(*) n FROM checkpoints WHERE project_id=?",(pid,))["n"]}
- def add_visual(self,pid,filename,file_path,caption="",source_url=""):\n  with self.connect() as c:\n   cur=c.execute("INSERT INTO visual_evidence(project_id,filename,file_path,caption,source_url) VALUES(?,?,?,?,?)",(pid,filename,file_path,caption,source_url)); return int(cur.lastrowid)\n def list_visuals(self,pid): return self.rows("SELECT * FROM visual_evidence WHERE project_id=? ORDER BY id DESC",(pid,))\n def project_status(self,pid):
-  p=self.project(pid); s=self.status(pid); p.update({"source_count":s["sources_count"],"finding_count":s["findings_count"]}); return p
+ def add_visual(self,pid,filename,file_path,caption="",source_url=""):
+  with self.connect() as c:
+   cur=c.execute("INSERT INTO visual_evidence(project_id,filename,file_path,caption,source_url) VALUES(?,?,?,?,?)",(pid,filename,file_path,caption,source_url)); return int(cur.lastrowid)\n def list_visuals(self,pid): return self.rows("SELECT * FROM visual_evidence WHERE project_id=? ORDER BY id DESC",(pid,))
+ def add_task(self,pid,title,notes=""):
+  with self.connect() as c:
+   cur=c.execute("INSERT INTO tasks(project_id,title,notes) VALUES(?,?,?)",(pid,title,notes)); return int(cur.lastrowid)\n def project_status(self,pid):
+  p=self.project(pid); s=self.status(pid)
+  p.update({"source_count":s["sources_count"],"finding_count":s["findings_count"],
+            "task_count":self.row("SELECT COUNT(*) n FROM tasks WHERE project_id=?",(pid,))["n"],
+            "checkpoint_count":s["checkpoints_count"]})
+  p["latest_checkpoint"]=self.row("SELECT note,created_at FROM checkpoints WHERE project_id=? ORDER BY id DESC LIMIT 1",(pid,))
+  return p
