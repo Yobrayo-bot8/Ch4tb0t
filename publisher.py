@@ -18,6 +18,82 @@ def _markdown(project,chapters,sources,visuals):
  lines.append("## Sources")
  lines.extend(f"- [S{s['id']}] {s['title'] or s['url']} — {s['url']} (status: {s['status']})" for s in sources)
  return "\n\n".join(lines)
+
+def _write_epub(dest, project, chapters, sources, visuals, pid):
+    title = escape(project["name"])
+    chapter_markup = []
+    nav_items = []
+    for index, chapter in enumerate(chapters, 1):
+        paragraphs = []
+        for para in (chapter["body"] or "Research needed.").split("\\n\\n"):
+            para = para.strip()
+            if not para:
+                continue
+            if para.startswith("### "):
+                paragraphs.append(f"<h3>{escape(para[4:])}</h3>")
+            elif para.startswith("## "):
+                paragraphs.append(f"<h2>{escape(para[3:])}</h2>")
+            elif para.startswith("# "):
+                paragraphs.append(f"<h2>{escape(para[2:])}</h2>")
+            else:
+                paragraphs.append(f"<p>{escape(para)}</p>")
+        chapter_markup.append(f'<section id="ch{index}"><h1>{escape(chapter["title"])}</h1>{"".join(paragraphs)}</section>')
+        nav_items.append(f'<li><a href="content.xhtml#ch{index}">{escape(chapter["title"])}</a></li>')
+    image_manifest = []
+    image_markup = []
+    for index, visual in enumerate(visuals):
+        path = Path(visual["file_path"])
+        if not path.is_file():
+            continue
+        ext = path.suffix.lower()
+        media = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp"}.get(ext)
+        if not media:
+            continue
+        name = f"image{index}{ext}"
+        image_manifest.append(f'<item id="img{index}" href="{name}" media-type="{media}"/>')
+        image_markup.append(f'<figure><img src="{name}" alt="{escape(visual["caption"] or visual["filename"])}"/><figcaption>{escape(visual["caption"] or visual["filename"])}</figcaption></figure>')
+    source_list = "".join(
+        f'<li>[S{source["id"]}] <a href="{escape(source["url"], quote=True)}">{escape(source["title"] or source["url"])}</a></li>'
+        for source in sources
+    )
+    xhtml = (
+        '<?xml version="1.0" encoding="utf-8"?>'
+        '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>' + title +
+        '</title></head><body><h1>' + title + '</h1>' + "".join(chapter_markup) +
+        '<section><h1>Visual evidence</h1>' + "".join(image_markup) +
+        '</section><section><h1>Sources</h1><ol>' + source_list + '</ol></section></body></html>'
+    )
+    nav = (
+        '<?xml version="1.0" encoding="utf-8"?>'
+        '<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">'
+        '<head><title>Contents</title></head><body><nav epub:type="toc" id="toc">'
+        '<h1>Contents</h1><ol>' + "".join(nav_items) +
+        '</ol></nav></body></html>'
+    )
+    modified = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    opf = (
+        '<?xml version="1.0" encoding="utf-8"?>'
+        '<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="bookid">'
+        '<metadata xmlns:dc="http://purl.org/dc/elements/1.1/">'
+        f'<dc:identifier id="bookid">ebook-{pid}</dc:identifier><dc:title>{title}</dc:title>'
+        f'<dc:language>en</dc:language><meta property="dcterms:modified">{modified}</meta>'
+        '</metadata><manifest><item id="content" href="content.xhtml" media-type="application/xhtml+xml"/>'
+        '<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>'
+        + "".join(image_manifest) +
+        '</manifest><spine><itemref idref="content"/></spine></package>'
+    )
+    with ZipFile(dest, "w") as archive:
+        archive.writestr("mimetype", "application/epub+zip", compress_type=0)
+        archive.writestr("META-INF/container.xml",
+            '<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>')
+        archive.writestr("OEBPS/content.xhtml", xhtml)
+        archive.writestr("OEBPS/nav.xhtml", nav)
+        archive.writestr("OEBPS/content.opf", opf)
+        for index, visual in enumerate(visuals):
+            path = Path(visual["file_path"])
+            if path.is_file() and path.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"}:
+                archive.write(path, f"OEBPS/image{index}{path.suffix.lower()}")
+
 def publish(db:ResearchDB,pid:int,formats):
  OUT.mkdir(exist_ok=True); project,chapters,sources,visuals=_content(db,pid)
  base=f"project-{pid}-{datetime.now().strftime('%Y%m%d-%H%M%S')}"; markdown=_markdown(project,chapters,sources,visuals); files=[]
@@ -66,28 +142,7 @@ def publish(db:ResearchDB,pid:int,formats):
    for source in sources:doc.add_paragraph(f"[S{source['id']}] {source['title']} — {source['url']}",style="List Bullet")
    doc.save(dest)
   elif fmt=="epub":
-   title=escape(project["name"]); body=[]
-   for chapter in chapters:
-    paras="".join(f"<p>{escape(p)}</p>" for p in (chapter["body"] or "").split("\n\n") if p.strip())
-    body.append(f"<h1>{escape(chapter['title'])}</h1>{paras}")
-   manifest=['<item id="content" href="content.xhtml" media-type="application/xhtml+xml"/>']; image_markup=[]
-   for i,v in enumerate(visuals):
-    path=Path(v["file_path"])
-    if not path.is_file():continue
-    ext=path.suffix.lower(); media={" .png":"image/png",".png":"image/png",".jpg":"image/jpeg",".jpeg":"image/jpeg",".webp":"image/webp"}.get(ext)
-    if not media:continue
-    name=f"image{i}{ext}"; manifest.append(f'<item id="img{i}" href="{name}" media-type="{media}"/>')
-    image_markup.append(f'<figure><img src="{name}" alt="{escape(v["caption"] or v["filename"])}"/><figcaption>{escape(v["caption"] or v["filename"])}</figcaption></figure>')
-   source_list="".join(f'<li>[S{s["id"]}] <a href="{escape(s["url"],quote=True)}">{escape(s["title"] or s["url"])}</a></li>' for s in sources)
-   xhtml=f'<?xml version="1.0" encoding="utf-8"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>{title}</title></head><body><h1>{title}</h1>{"".join(body)}<h1>Visual evidence</h1>{"".join(image_markup)}<h1>Sources</h1><ol>{source_list}</ol></body></html>'
-   with ZipFile(dest,"w",ZIP_DEFLATED) as archive:
-    archive.writestr("mimetype","application/epub+zip",compress_type=0)
-    archive.writestr("META-INF/container.xml",'<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>')
-    archive.writestr("OEBPS/content.xhtml",xhtml)
-    for i,v in enumerate(visuals):
-     path=Path(v["file_path"])
-     if path.is_file() and path.suffix.lower() in {".png",".jpg",".jpeg",".webp"}:archive.write(path,f"OEBPS/image{i}{path.suffix.lower()}")
-    archive.writestr("OEBPS/content.opf",f'<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">ebook-{pid}</dc:identifier><dc:title>{title}</dc:title><dc:language>en</dc:language></metadata><manifest>{"".join(manifest)}</manifest><spine><itemref idref="content"/></spine></package>')
+   _write_epub(dest,project,chapters,sources,visuals,pid)
   else:raise ValueError(f"Unsupported format: {fmt}")
   files.append(str(dest))
  db.save_checkpoint(pid,"publishing",f"Generated temporary outputs: {', '.join(formats)}")
