@@ -18,7 +18,7 @@ def discover(query,limit=12):
     return out
 
 def _summary(text,max_chars=2400):
-    parts=[re.sub(r"\\s+"," ",p).strip() for p in re.split(r"(?<=[.!?])\\s+|\\n+",text) if len(p.strip())>65]
+    parts=[re.sub(r"\s+"," ",p).strip() for p in re.split(r"(?<=[.!?])\s+|\n+",text) if len(p.strip())>65]
     return " ".join(parts[:14])[:max_chars]
 
 def discover_all(query,limit=12,include_academic=True,include_official=True,include_video=True):
@@ -94,7 +94,7 @@ def research_project(db:ResearchDB,pid:int,query:str,urls=None,limit=12,queries=
             summary=_summary(doc["text"])
             db.execute("UPDATE sources SET title=?,status='processed',summary=?,excerpt=?,content_hash=?,error='',published_at=? WHERE id=?",
                        (doc.get("title") or item.get("title") or url,summary,doc["text"][:12000],doc["hash"],doc.get("published_at"),sid))
-            sentences=re.split(r"(?<=[.!?])\\s+",summary)
+            sentences=re.split(r"(?<=[.!?])\s+",summary)
             for sentence in sentences:
                 sentence=sentence.strip()
                 if len(sentence)>75:
