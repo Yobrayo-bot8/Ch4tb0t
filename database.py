@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS checkpoints(id INTEGER PRIMARY KEY AUTOINCREMENT,proj
 CREATE TABLE IF NOT EXISTS visual_evidence(id INTEGER PRIMARY KEY AUTOINCREMENT,project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,filename TEXT NOT NULL,file_path TEXT NOT NULL,caption TEXT NOT NULL DEFAULT '',source_url TEXT NOT NULL DEFAULT '',created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS logs(id INTEGER PRIMARY KEY AUTOINCREMENT,project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,message TEXT NOT NULL,level TEXT NOT NULL DEFAULT 'info',created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS research_jobs(id INTEGER PRIMARY KEY AUTOINCREMENT,project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,kind TEXT NOT NULL DEFAULT 'research',status TEXT NOT NULL DEFAULT 'queued',payload_json TEXT NOT NULL DEFAULT '{}',result_json TEXT NOT NULL DEFAULT '{}',error TEXT NOT NULL DEFAULT '',created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,started_at TEXT,finished_at TEXT);
+CREATE TABLE IF NOT EXISTS book_versions(id INTEGER PRIMARY KEY AUTOINCREMENT,project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,version_number INTEGER NOT NULL,formats_json TEXT NOT NULL DEFAULT '[]',source_count INTEGER NOT NULL DEFAULT 0,finding_count INTEGER NOT NULL DEFAULT 0,chapter_count INTEGER NOT NULL DEFAULT 0,verified_at TEXT,notes TEXT NOT NULL DEFAULT '',created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,UNIQUE(project_id,version_number));
 """
 class ResearchDB:
  def __init__(self,path=DEFAULT_DB):
@@ -22,7 +23,7 @@ class ResearchDB:
  def initialize(self):
   with self.connect() as c:
    c.executescript(SCHEMA)
-   upgrades={"projects":{"audience":"TEXT NOT NULL DEFAULT ''","purpose":"TEXT NOT NULL DEFAULT ''"},"sources":{"status":"TEXT NOT NULL DEFAULT 'queued'","summary":"TEXT NOT NULL DEFAULT ''","excerpt":"TEXT NOT NULL DEFAULT ''","content_hash":"TEXT NOT NULL DEFAULT ''","error":"TEXT NOT NULL DEFAULT ''","published_at":"TEXT","accessed_at":"TEXT"},"findings":{"source_id":"INTEGER REFERENCES sources(id) ON DELETE SET NULL","evidence":"TEXT NOT NULL DEFAULT ''","source_url":"TEXT NOT NULL DEFAULT ''"},"checkpoints":{"stage":"TEXT NOT NULL DEFAULT 'general'","message":"TEXT NOT NULL DEFAULT ''","data_json":"TEXT NOT NULL DEFAULT '{}'" }}
+   upgrades={"projects":{"audience":"TEXT NOT NULL DEFAULT ''","purpose":"TEXT NOT NULL DEFAULT ''","last_verified_at":"TEXT"},"sources":{"status":"TEXT NOT NULL DEFAULT 'queued'","summary":"TEXT NOT NULL DEFAULT ''","excerpt":"TEXT NOT NULL DEFAULT ''","content_hash":"TEXT NOT NULL DEFAULT ''","error":"TEXT NOT NULL DEFAULT ''","published_at":"TEXT","accessed_at":"TEXT"},"findings":{"source_id":"INTEGER REFERENCES sources(id) ON DELETE SET NULL","evidence":"TEXT NOT NULL DEFAULT ''","source_url":"TEXT NOT NULL DEFAULT ''"},"checkpoints":{"stage":"TEXT NOT NULL DEFAULT 'general'","message":"TEXT NOT NULL DEFAULT ''","data_json":"TEXT NOT NULL DEFAULT '{}'" }}
    for table,cols in upgrades.items():
     present={r["name"] for r in c.execute("PRAGMA table_info("+table+")")}
     for name,decl in cols.items():
@@ -91,6 +92,23 @@ class ResearchDB:
  def recover_interrupted_jobs(self):
   with self.connect() as c:
    c.execute("UPDATE research_jobs SET status='queued',updated_at=CURRENT_TIMESTAMP WHERE status='running'")
+ def record_verification(self,pid,notes="User-reviewed source quality, evidence, dates, conflicts and gaps"):
+  self.project(pid)
+  with self.connect() as c:
+   c.execute("UPDATE projects SET last_verified_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE id=?",(pid,))
+  self.save_checkpoint(pid,"research_verified",notes)
+  return self.project(pid)["last_verified_at"]
+ def record_version(self,pid,formats,notes="Temporary e-book export generated"):
+  self.project(pid)
+  status=self.status(pid)
+  chapters=self.row("SELECT COUNT(*) n FROM chapters WHERE project_id=?",(pid,))["n"]
+  with self.connect() as c:
+   number=c.execute("SELECT COALESCE(MAX(version_number),0)+1 n FROM book_versions WHERE project_id=?",(pid,)).fetchone()["n"]
+   cur=c.execute("INSERT INTO book_versions(project_id,version_number,formats_json,source_count,finding_count,chapter_count,verified_at,notes) VALUES(?,?,?,?,?,?,(SELECT last_verified_at FROM projects WHERE id=?),?)",
+    (pid,number,json.dumps(list(formats)),status["sources_count"],status["findings_count"],chapters,pid,notes))
+   return int(cur.lastrowid)
+ def list_versions(self,pid):
+  return self.rows("SELECT * FROM book_versions WHERE project_id=? ORDER BY version_number DESC",(pid,))
  def project_status(self,pid):
   p=self.project(pid); s=self.status(pid)
   p.update({"source_count":s["sources_count"],"finding_count":s["findings_count"],
