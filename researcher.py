@@ -59,9 +59,23 @@ def _research_pass(db:ResearchDB,pid:int,query:str,urls=None,limit=12,queries=No
         item=normalize({"url":url,"title":url})
         if item:candidates.append(item)
     for q in search_queries:
-        db.log(pid,"Searching across public source connectors: "+q)
+        db.log(pid,"Starting source discovery for research question: "+q)
+        db.log(pid,"Checking public web search results.")
+        if include_academic: db.log(pid,"Searching Crossref academic metadata.")
+        if include_official: db.log(pid,"Searching official and government sources.")
+        if include_video: db.log(pid,"Searching YouTube for relevant public videos and accessible transcripts.")
         found,connector_errors=discover_all(q,limit,include_academic,include_official,include_video)
         candidates.extend(found);errors.extend(connector_errors)
+        # Record each discovered source with its domain and URL so the activity feed
+        # can show where the research is actually looking, not just a generic status.
+        for item in found:
+            url=item.get("url","")
+            domain=urlparse(url).netloc.lower().removeprefix("www.")
+            title=(item.get("title") or url).strip()
+            kind=item.get("source_type","web")
+            db.log(pid,f"Found candidate [{kind}] {title} · {domain} · {url}")
+        for error in connector_errors:
+            db.log(pid,"Connector issue: "+str(error),"warning")
         db.save_checkpoint(pid,"discovery",f"Discovered {len(found)} candidate sources for one research question",{"query":q,"connector_errors":connector_errors})
     # Bounded same-domain crawl from a small set of initial website URLs.
     seeds=[x["url"] for x in candidates if x.get("source_type") in {"website","official"}][:5]
@@ -101,7 +115,9 @@ def _research_pass(db:ResearchDB,pid:int,query:str,urls=None,limit=12,queries=No
                 if len(sentence)>75:
                     db.execute("INSERT INTO findings(project_id,source_id,claim,detail,source_url,confidence,evidence) VALUES(?,?,?,?,?,?,?)",
                                (pid,sid,sentence[:300],sentence,url,"low","Extracted candidate; verify in full source before treating as a fact."))
-            processed+=1;db.log(pid,f"Extracted source {sid}: {doc.get('title') or url}")
+            processed+=1
+            domain=urlparse(url).netloc.lower().removeprefix("www.")
+            db.log(pid,f"Extracted and saved source [S{sid}]: {doc.get('title') or url} · {domain} · {url}")
         except Exception as exc:
             failed+=1;db.execute("UPDATE sources SET status='failed',error=? WHERE id=?",(str(exc)[:500],sid))
             db.log(pid,f"Could not process {url}: {exc}","warning")
