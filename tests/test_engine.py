@@ -3,6 +3,7 @@ from pathlib import Path
 from database import ResearchDB
 from writer import create_outline, draft_chapters, classify_niche, select_outline
 from verifier import verify
+from research_plan import build_plan
 
 
 class EngineTests(unittest.TestCase):
@@ -82,6 +83,16 @@ class EngineTests(unittest.TestCase):
                 self.assertTrue(Path(pdf).read_bytes().startswith(b"%PDF"))
             finally:
                 publisher.OUT = original
+
+    def test_research_plans_adapt_to_niche(self):
+        tax = build_plan("KRA iTax guide", "Beginners", "Practical tax filing")
+        health = build_plan("Nutrition and wellness", "General readers", "Evidence-based overview")
+        self.assertEqual(tax["niche"], "tax_finance")
+        self.assertEqual(health["niche"], "health")
+        self.assertTrue(any("legislation" in x.lower() or "tax authority" in x.lower()
+                            for x in tax["source_strategy"]))
+        self.assertTrue(any("clinical" in x.lower() or "health" in x.lower()
+                            for x in health["source_strategy"]))
 
     def test_persistent_job_queue_and_recovery(self):
         job_id = self.db.enqueue_job(self.pid, payload={"query": "test"})
