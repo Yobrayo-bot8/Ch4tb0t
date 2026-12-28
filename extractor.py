@@ -55,7 +55,7 @@ def extract_url(url):
         import io
         from docx import Document
         document=Document(io.BytesIO(data))
-        text="\\n".join(p.text for p in document.paragraphs)
+        text="\n".join(p.text for p in document.paragraphs)
         title=url
     elif content_type in ("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",) or url.lower().endswith(".xlsx"):
         import io
@@ -67,7 +67,7 @@ def extract_url(url):
             for row in sheet.iter_rows(values_only=True):
                 values=[str(v) for v in row if v is not None]
                 if values:chunks.append(" | ".join(values))
-        text="\\n".join(chunks);title=url
+        text="\n".join(chunks);title=url
     else:
         parser=TextExtractor(); parser.feed(data.decode("utf-8","replace"))
         title=" ".join(parser.title).strip() or url; text=" ".join(parser.parts)
