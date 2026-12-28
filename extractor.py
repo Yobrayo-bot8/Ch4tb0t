@@ -45,36 +45,52 @@ def fetch_url(url,timeout=25,max_bytes=5_000_000):
     return data,content_type
 
 def extract_url(url):
-    data,content_type=fetch_url(url); digest=hashlib.sha256(data).hexdigest()
-    published_at=None\n    if content_type=="application/pdf" or url.lower().split("?")[0].endswith(".pdf"):
+    data, content_type = fetch_url(url)
+    digest = hashlib.sha256(data).hexdigest()
+    published_at = None
+    if content_type == "application/pdf" or url.lower().split("?")[0].endswith(".pdf"):
         try:
             from pypdf import PdfReader
             import io
-            reader=PdfReader(io.BytesIO(data)); text="\n".join(p.extract_text() or "" for p in reader.pages)
-            title=reader.metadata.title if reader.metadata and reader.metadata.title else url\n            published_at=getattr(reader.metadata,"creation_date",None) if reader.metadata else None\n            published_at=str(published_at) if published_at else None
-        except ImportError as exc:raise RuntimeError("PDF extraction requires pypdf") from exc
-    elif content_type in ("text/plain","text/markdown","application/json","text/csv","application/csv","application/xml","text/xml"):
-        text=data.decode("utf-8","replace"); title=url
-    elif content_type in ("application/vnd.openxmlformats-officedocument.wordprocessingml.document",) or url.lower().endswith(".docx"):
+            reader = PdfReader(io.BytesIO(data))
+            text = "\n".join(page.extract_text() or "" for page in reader.pages)
+            title = reader.metadata.title if reader.metadata and reader.metadata.title else url
+            created = getattr(reader.metadata, "creation_date", None) if reader.metadata else None
+            published_at = str(created) if created else None
+        except ImportError as exc:
+            raise RuntimeError("PDF extraction requires pypdf") from exc
+    elif content_type in ("text/plain", "text/markdown", "application/json", "text/csv",
+                          "application/csv", "application/xml", "text/xml"):
+        text = data.decode("utf-8", "replace")
+        title = url
+    elif content_type == "application/vnd.openxmlformats-officedocument.wordprocessingml.document" or url.lower().endswith(".docx"):
         import io
         from docx import Document
-        document=Document(io.BytesIO(data))
-        text="\n".join(p.text for p in document.paragraphs)
-        title=url
-    elif content_type in ("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",) or url.lower().endswith(".xlsx"):
+        document = Document(io.BytesIO(data))
+        text = "\n".join(paragraph.text for paragraph in document.paragraphs)
+        title = url
+    elif content_type == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" or url.lower().endswith(".xlsx"):
         import io
         from openpyxl import load_workbook
-        workbook=load_workbook(io.BytesIO(data),read_only=True,data_only=True)
-        chunks=[]
+        workbook = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
+        chunks = []
         for sheet in workbook.worksheets:
-            chunks.append("SHEET: "+sheet.title)
+            chunks.append("SHEET: " + sheet.title)
             for row in sheet.iter_rows(values_only=True):
-                values=[str(v) for v in row if v is not None]
-                if values:chunks.append(" | ".join(values))
-        text="\n".join(chunks);title=url
+                values = [str(value) for value in row if value is not None]
+                if values:
+                    chunks.append(" | ".join(values))
+        text = "\n".join(chunks)
+        title = url
     else:
-        parser=TextExtractor(); parser.feed(data.decode("utf-8","replace"))
-        title=" ".join(parser.title).strip() or url; text=" ".join(parser.parts); published_at=parser.published_at
-    text=re.sub(r"[ \t\r]+"," ",text); text=re.sub(r"\n\s*\n+","\n",text).strip()
-    if len(text)<150:raise ValueError("Very little readable text found; page may be dynamic or restricted")
-    return {"title":title,"text":text,"hash":digest,"content_type":content_type,"published_at":published_at}
+        parser = TextExtractor()
+        parser.feed(data.decode("utf-8", "replace"))
+        title = " ".join(parser.title).strip() or url
+        text = " ".join(parser.parts)
+        published_at = parser.published_at
+    text = re.sub(r"[ \t\r]+", " ", text)
+    text = re.sub(r"\n\s*\n+", "\n", text).strip()
+    if len(text) < 150:
+        raise ValueError("Very little readable text found; page may be dynamic or restricted")
+    return {"title": title, "text": text, "hash": digest,
+            "content_type": content_type, "published_at": published_at}
