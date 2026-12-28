@@ -16,9 +16,15 @@ from ai_providers import DEFAULT_TASK_ROUTES,DEFAULT_OPENROUTER_POOL
 
 st.set_page_config(page_title="Yobrix AI",page_icon="✨",layout="wide")
 def render_yobrix_brand():
-    logo_path=Path(__file__).parent/"assets"/"yobrix_logo.svg"
-    if logo_path.is_file():
-        encoded=base64.b64encode(logo_path.read_bytes()).decode("ascii")
+    assets=Path(__file__).parent/"assets"
+    # Prefer the owner's exact PNG logo; keep the vector fallback until it is uploaded.
+    png_logo=assets/"yobrix_logo.png"
+    svg_logo=assets/"yobrix_logo.svg"
+    if png_logo.is_file():
+        st.image(str(png_logo),width=360)
+        st.caption("RESEARCH  •  CREATE  •  INNOVATE")
+    elif svg_logo.is_file():
+        encoded=base64.b64encode(svg_logo.read_bytes()).decode("ascii")
         st.markdown(
             f'<div style="display:flex;align-items:center;gap:18px;padding:4px 0 18px;">'
             f'<img src="data:image/svg+xml;base64,{encoded}" style="width:min(100%,390px);height:auto;" alt="Yobrix AI">'
