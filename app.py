@@ -35,6 +35,8 @@ st.title("📚 Research-first E-book Studio")
 st.caption("Private single-user workspace · Evidence first, writing second")
 db_path=os.getenv("RESEARCH_DB_PATH","data/research_memory.sqlite3")
 db=ResearchDB(db_path); db.init()
+from research_jobs import start_worker
+start_worker(db_path)
 cleanup(older_than_hours=12)
 with st.sidebar:
     st.subheader("AI provider")
@@ -83,16 +85,24 @@ if pid:
         st.markdown("**Research sources**")
         urls_text=st.text_area("Known public URLs (one per line)",height=90)
         limit=st.slider("Search results per research question",5,30,15,5)
-        if st.button("Run / continue research",type="primary"):
-            try:
-                urls=[u.strip() for u in urls_text.splitlines() if u.strip()]
-                questions=plan.get("questions",[])
-                queries=[f"{project['topic']} {q.get('question','')}" for q in questions if isinstance(q,dict)]
-                with st.spinner("Researching multiple questions and extracting accessible public sources. Keep this page open during this run."):
-                    result=research_project(db,pid,project["topic"],urls or None,limit=limit,queries=queries or None)
-                st.success(f"Research run completed: {result}")
-            except Exception as exc: st.error(f"Research run stopped: {exc}")
-        st.info("This version saves processed sources and checkpoints, and skips already processed URLs. It still runs synchronously; a durable background worker, automatic retry scheduler and true multi-session job resumption remain to be built.")
+        max_rounds=st.slider("Research passes (bounded)",1,4,2)
+        if st.button("Queue / continue research",type="primary"):
+            urls=[u.strip() for u in urls_text.splitlines() if u.strip()]
+            questions=plan.get("questions",[])
+            queries=[f"{project['topic']} {q.get('question','')}" for q in questions if isinstance(q,dict)]
+            job_id=db.enqueue_job(pid,"research",{"query":project["topic"],"urls":urls or None,
+                "limit":limit,"queries":queries or None,"max_rounds":max_rounds})
+            st.success(f"Research job #{job_id} queued. It runs in the background; source records and checkpoints are saved.")
+        st.subheader("Research jobs")
+        jobs=db.list_jobs(pid,10)
+        if jobs:
+            st.dataframe([{"job":j["id"],"status":j["status"],"created":j["created_at"],
+                           "error":j["error"] or "",
+                           "result":j["result_json"] if j["status"]=="completed" else ""} for j in jobs],
+                         use_container_width=True)
+        if st.button("Refresh job status"):
+            st.rerun()
+        st.info("Research runs in a background worker with persistent job records. If the app process restarts, interrupted jobs are re-queued; processed URLs and checkpoints are retained. The hosting process must remain alive for active work.")
         status=db.status(pid)
         c1,c2,c3=st.columns(3); c1.metric("Sources",status["sources_count"]); c2.metric("Findings",status["findings_count"]); c3.metric("Checkpoints",status["checkpoints_count"])
         st.dataframe(db.rows("SELECT id,title,url,status,error FROM sources WHERE project_id=? ORDER BY id DESC",(pid,)),use_container_width=True)
