@@ -160,3 +160,81 @@ def draft_chapters(db: ResearchDB, pid: int):
         db.execute("UPDATE chapters SET body=?,status='drafted' WHERE id=?", (body, chapter["id"]))
         db.save_checkpoint(pid, "drafting", f"Working draft created for chapter {chapter['number']}")
     return len(chapters)
+
+
+def create_adaptive_outline(db: ResearchDB, pid: int):
+    """Ask the configured planning model to design a topic-specific learning journey.
+
+    Falls back to the deterministic niche outline when no provider is configured or
+    the model returns invalid structure. The source evidence remains the authority.
+    """
+    import json
+    import os
+    from pathlib import Path
+    from ai_providers import complete_for_task, AIUnavailable
+
+    project = db.project(pid)
+    config_path = Path(os.getenv("AI_CONFIG_PATH", str(Path.home() / ".config" / "ebook_studio" / "providers.json")))
+    try:
+        settings = json.loads(config_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        settings = {}
+    configs = {name: value for name, value in settings.items()
+               if name in {"openai", "gemini", "aimlapi", "openrouter"} and isinstance(value, dict)}
+    if not any(str(value.get("api_key", "")).strip() for value in configs.values()):
+        return create_outline(db, pid)
+    routes = settings.get("_task_routes", {}) if isinstance(settings.get("_task_routes", {}), dict) else {}
+    sources = db.rows("SELECT id,title,url,source_type,published_at,summary FROM sources WHERE project_id=? AND status='processed' ORDER BY id LIMIT 35", (pid,))
+    findings = db.rows("SELECT id,source_id,claim,detail FROM findings WHERE project_id=? ORDER BY id LIMIT 100", (pid,))
+    prompt = (
+        "Design a rigorous, engaging, progressive ebook table of contents for this exact project. "
+        "Return JSON only: {\"chapters\":[{\"title\":\"...\",\"objective\":\"...\"}]}. "
+        "Create 7-12 chapters in a meaningful learner journey, not a generic template. For practical "
+        "procedures, move from prerequisites and preparation to the actual workflow, verification, "
+        "exceptions, troubleshooting and next steps. For making/building topics, include tools/materials, "
+        "safety, design, staged construction, testing and troubleshooting. For skill topics, scaffold "
+        "from foundations to guided practice, worked examples and independent mastery. Include visual "
+        "teaching opportunities in objectives when they genuinely help. Do not invent facts or imply "
+        "the supplied source list is exhaustive.\nPROJECT:\n" +
+        json.dumps({ "name": project["name"], "topic": project["topic"], "audience": project["audience"],
+                     "purpose": project["purpose"], "sources": sources, "findings": findings[:80]},
+                   ensure_ascii=False, default=str)
+    )
+    try:
+        preferred = next((name for name in ("openrouter", "gemini", "openai", "aimlapi")
+                          if str(configs.get(name, {}).get("api_key", "")).strip()), "openrouter")
+        raw, used_provider, used_model = complete_for_task(
+            "research_planning", configs, prompt, preferred_provider=preferred,
+            model_overrides={name: str(value.get("model", "")) for name, value in configs.items()},
+            task_routes=routes, system="You are YOBRIX's senior instructional designer. Return valid JSON only.",
+            allow_fallback=True)
+        try:
+            parsed = json.loads(raw)
+        except json.JSONDecodeError:
+            match = re.search(r"\{.*\}", raw, re.S)
+            if not match:
+                raise ValueError("Model did not return a JSON chapter structure.")
+            parsed = json.loads(match.group(0))
+        chapters = parsed.get("chapters", []) if isinstance(parsed, dict) else []
+        clean = []
+        for item in chapters:
+            if not isinstance(item, dict):
+                continue
+            title = str(item.get("title", "")).strip()[:180]
+            objective = str(item.get("objective", "")).strip()[:1200]
+            if title and objective:
+                clean.append((title, objective))
+        if not 5 <= len(clean) <= 14:
+            raise ValueError("The generated outline must contain between 5 and 14 valid chapters.")
+        db.execute("DELETE FROM chapters WHERE project_id=? AND body=''", (pid,))
+        for number, (title, objective) in enumerate(clean, 1):
+            db.execute("INSERT INTO chapters(project_id,number,title,objective) VALUES(?,?,?,?)",
+                       (pid, number, title, objective))
+        db.save_checkpoint(pid, "adaptive_outline",
+                           f"AI-designed learning journey created by {used_provider} · {used_model}",
+                           {"provider": used_provider, "model": used_model, "chapters": clean})
+        db.log(pid, f"Adaptive learning outline created: {len(clean)} chapters using {used_provider} · {used_model}.")
+        return db.rows("SELECT * FROM chapters WHERE project_id=? ORDER BY number", (pid,))
+    except Exception as exc:
+        db.log(pid, f"Adaptive outline unavailable; deterministic outline used instead: {exc}", "warning")
+        return create_outline(db, pid)
