@@ -12,7 +12,7 @@ from publisher import publish
 from research_plan import build_plan,completeness_report
 from cleanup import cleanup
 from research_gate import assess
-from ai_providers import DEFAULT_TASK_ROUTES
+from ai_providers import DEFAULT_TASK_ROUTES,DEFAULT_OPENROUTER_POOL
 
 st.set_page_config(page_title="Research-first E-book Studio",page_icon="📚",layout="wide")
 try:
@@ -85,7 +85,10 @@ with st.sidebar:
             saved_cfg=_saved_ai_settings.get(name,{})
             if not isinstance(saved_cfg,dict): saved_cfg={}
             st.session_state.setdefault("ai_key_"+name,str(saved_cfg.get("api_key","")))
-            st.session_state.setdefault("ai_model_"+name,str(saved_cfg.get("model","")))
+            default_model=str(saved_cfg.get("model",""))
+            if name=="openrouter" and not default_model:
+                default_model="\\n".join(DEFAULT_OPENROUTER_POOL)
+            st.session_state.setdefault("ai_model_"+name,default_model)
             key=st.text_input(label+" API key",type="password",key="ai_key_"+name,
                               help="Saved privately on this server after a successful test. Never paste it into chat or GitHub.")
             placeholder={"gemini":"gemini-3.5-flash-lite","openai":"gpt-4.1-mini",
