@@ -85,7 +85,13 @@ with st.sidebar:
             placeholder={"gemini":"gemini-3.5-flash-lite","openai":"gpt-4.1-mini",
                          "aimlapi":"Exact model ID from AIMLAPI catalogue",
                          "openrouter":"Exact model ID from OpenRouter catalogue"}[name]
-            chosen_model=st.text_input(label+" model ID",key="ai_model_"+name,placeholder=placeholder)
+            if name=="openrouter":
+                chosen_model=st.text_area(label+" model IDs (one per line; tried in order)",
+                    key="ai_model_"+name,height=110,
+                    placeholder="Paste exact OpenRouter model IDs, one per line")
+                st.caption("Add several model IDs here. If one is unavailable or rate-limited, the next configured model is tried.")
+            else:
+                chosen_model=st.text_input(label+" model ID",key="ai_model_"+name,placeholder=placeholder)
             provider_configs[name]={"api_key":key,"model":chosen_model.strip()}
             model_overrides[name]=chosen_model.strip()
     api_key=provider_configs.get(provider,{}).get("api_key","")
