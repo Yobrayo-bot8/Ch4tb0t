@@ -12,7 +12,7 @@ from publisher import publish
 from research_plan import build_plan,completeness_report
 from cleanup import cleanup
 from research_gate import assess
-from ai_providers import DEFAULT_TASK_ROUTES,DEFAULT_OPENROUTER_POOL,DEFAULT_OPENROUTER_POOL
+from ai_providers import DEFAULT_TASK_ROUTES,DEFAULT_OPENROUTER_POOL
 
 st.set_page_config(page_title="Research-first E-book Studio",page_icon="📚",layout="wide")
 try:
