@@ -14,7 +14,7 @@ Implemented in the repository:
 - Bounded follow-up research passes and a background worker with a persistent SQLite job queue. Processed sources are skipped on retry; interrupted jobs are re-queued after the app process restarts.
 - Niche-aware research plans and chapter outlines for tax/finance, technology, agriculture, health, education, business, career and travel.
 - Extractive evidence candidates, heuristic conflict/coverage triage and a manual research-review gate.
-- Multi-provider AI adapters for Gemini, OpenAI, AIMLAPI and OpenRouter; session-only keys, model-ID overrides, connection testing and configurable fallback for evidence critique and chapter drafting.
+- Multi-provider AI adapters for Gemini, OpenAI, AIMLAPI and OpenRouter; private server-side provider settings, model-ID overrides, connection testing and configurable fallback for evidence critique and chapter drafting. OpenRouter supports an ordered pool of model IDs.
 - User screenshot uploads, OCR text extraction and a generated illustrative chapter-roadmap diagram.
 - PDF, DOCX, EPUB and Markdown export; version metadata is retained while exported files are temporary.
 - Automated unit tests and GitHub Actions checks.
@@ -42,9 +42,9 @@ The default database path is `data/research_memory.sqlite3`. Set `RESEARCH_DB_PA
 
 ## AI providers
 
-The dashboard supports Gemini (native Google GenAI API), OpenAI (OpenAI Chat Completions API), AIMLAPI and OpenRouter (OpenAI-compatible Chat Completions gateways). AIMLAPI and OpenRouter model IDs must be copied exactly from their current model catalogues; availability and compatibility can change. The app includes a connection test, per-provider model overrides and optional fallback across providers with configured keys. Fallback may use another provider's quota; disable it for strict provider selection.
+The dashboard supports Gemini (native Google GenAI API), OpenAI (OpenAI Chat Completions API), AIMLAPI and OpenRouter (OpenAI-compatible Chat Completions gateways). AIMLAPI and OpenRouter model IDs must be copied exactly from their current model catalogues; availability and compatibility can change. OpenRouter accepts multiple model IDs separated by newlines or commas and tries them in the listed order, allowing a backup model if an earlier model is unavailable or rate-limited. The app includes a connection test, per-provider model overrides and optional fallback across providers with configured keys. Fallback may use another provider's quota; disable it for strict provider selection.
 
-API keys entered in the sidebar are session inputs and are not written to the research database or Git repository. Use private host secrets/environment variables for persistent configuration; never commit keys. A connection test is a real API request and may consume quota or incur charges according to the provider account. Check pricing, free credits, limits and billing controls first. The app cannot guarantee free usage or prevent provider-side charges. Model output is assistance, not evidence. Screenshot OCR remains separate; sending images to vision models is not yet implemented.
+Provider keys and model IDs entered in the sidebar are saved to a private server-side configuration file after a successful connection test; the file is outside the Git repository and uses owner-only file permissions. The values are not encrypted at rest, so protect the hosting account and server access. Never commit keys. A connection test is a real API request and may consume quota or incur charges according to the provider account. Check pricing, free credits, limits and billing controls first. The app cannot guarantee free usage or prevent provider-side charges. Model output is assistance, not evidence. Screenshot OCR remains separate; sending images to vision models is not yet implemented.
 
 ## Deployment readiness
 
