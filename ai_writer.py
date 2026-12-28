@@ -1,0 +1,38 @@
+"""Evidence-bounded chapter drafting with explicit source context and limitations."""
+from ai_providers import complete
+from database import ResearchDB
+
+SYSTEM="""You are an exacting nonfiction editor. Write a clear, detailed chapter using ONLY the supplied project brief and evidence records.
+Do not invent facts, dates, legal requirements, steps, statistics, quotations, URLs or citations.
+Every factual paragraph must include one or more source markers exactly as [S123] using supplied IDs.
+If evidence is insufficient, insert a clearly labelled RESEARCH GAP and specify what evidence is needed.
+Distinguish official requirements from commentary and practical suggestions. Preserve contradictions as unresolved notes.
+Do not reproduce long copyrighted passages; synthesize in original language. Never imply a source says something not present in its supplied evidence.
+Return Markdown only."""
+def draft_chapter_with_ai(db:ResearchDB,pid:int,chapter_id:int,provider:str,api_key:str,model:str|None=None):
+    project=db.project(pid)
+    chapter=db.row("SELECT * FROM chapters WHERE id=? AND project_id=?",(chapter_id,pid))
+    if not chapter: raise ValueError("Chapter not found in this project.")
+    evidence=db.rows("""SELECT f.id,f.source_id,f.claim,f.detail,f.confidence,f.evidence,s.title,s.url,s.source_type,s.published_at
+                        FROM findings f LEFT JOIN sources s ON s.id=f.source_id
+                        WHERE f.project_id=? ORDER BY f.id""",(pid,))
+    if not evidence: raise ValueError("No evidence records available.")
+    compact=[{"source_id":e["source_id"],"claim":e["claim"],"detail":e["detail"],
+              "confidence":e["confidence"],"source_title":e["title"],"url":e["url"],
+              "published_at":e["published_at"]} for e in evidence[:120]]
+    prompt=f"""PROJECT: {project['name']}
+TOPIC: {project['topic']}
+AUDIENCE: {project['audience']}
+PURPOSE: {project['purpose']}
+CHAPTER: {chapter['title']}
+CHAPTER OBJECTIVE: {chapter['objective']}
+
+EVIDENCE RECORDS (extractive candidates; verify against original pages):
+{compact}
+
+Write a comprehensive chapter draft for this objective. Use only the supplied evidence. Add a final section called "Evidence limitations and research still needed". Cite source markers only when supported by the supplied record. Do not fabricate detail."""
+    text=complete(provider,api_key,prompt,model,SYSTEM)
+    if not text.strip(): raise RuntimeError("The model returned an empty chapter.")
+    db.execute("UPDATE chapters SET body=?,status='ai_draft_needs_review' WHERE id=?",(text,chapter_id))
+    db.save_checkpoint(pid,"ai_drafting",f"AI draft generated for chapter {chapter['number']}",{"provider":provider,"model":model,"chapter_id":chapter_id})
+    return text
