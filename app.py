@@ -106,12 +106,12 @@ footer { visibility: hidden; }
 
 def render_yobrix_brand():
     # Use the exact logo file supplied by the owner. Do not substitute the old concept.
-    png_logo=Path(__file__).parent/"assets"/"yobrix_logo.png"
+    png_logo=Path(__file__).parent/"assets"/"file_000000002248920e959888ace77dedcf.png"
     if png_logo.is_file():
         st.image(str(png_logo),width=360)
         st.caption("RESEARCH  •  CREATE  •  INNOVATE")
     else:
-        st.warning("Yobrix logo not found. Place the supplied file at assets/yobrix_logo.png.")
+        st.warning("Yobrix logo not found. Check assets/file_000000002248920e959888ace77dedcf.png.")
 render_yobrix_brand()
 try:
     password=os.getenv("APP_PASSWORD") or st.secrets["APP_PASSWORD"]
