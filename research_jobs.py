@@ -48,6 +48,30 @@ def _run(db_path):
                         collaboration = {"status": "failed", "error": str(exc)[:1200]}
                         db.log(job["project_id"], f"Multi-model collaboration could not complete: {exc}", "warning")
                     result["model_collaboration"] = collaboration
+                    # One bounded reviewer-driven research pass closes the highest-priority
+                    # evidence gaps without creating an unending model/search loop.
+                    followup_queries = collaboration.get("followup_queries", []) if isinstance(collaboration, dict) else []
+                    if followup_queries:
+                        db.log(job["project_id"], f"Independent review requested {len(followup_queries)} targeted follow-up searches.")
+                        try:
+                            followup_result = research_project(
+                                db, job["project_id"], payload.get("query", ""),
+                                limit=min(int(payload.get("limit", 12)), 10),
+                                queries=followup_queries, max_rounds=1,
+                                include_academic=True, include_official=True, include_video=True)
+                            result["reviewer_followup_research"] = followup_result
+                            collaboration["followup_research"] = {
+                                "processed": followup_result.get("processed", 0),
+                                "failed": followup_result.get("failed", 0),
+                                "candidates": followup_result.get("candidates", 0),
+                            }
+                            db.save_checkpoint(job["project_id"], "reviewer_followup_research",
+                                "One targeted research pass based on independent reviewer questions completed.",
+                                {"queries": followup_queries, **collaboration["followup_research"]})
+                        except Exception as exc:
+                            collaboration["followup_research"] = {"status": "failed", "error": str(exc)[:800]}
+                            db.log(job["project_id"], f"Reviewer follow-up research failed: {exc}", "warning")
+                    result["model_collaboration"] = collaboration
                     # Prepare a provisional chapter structure immediately; factual drafting
                     # remains behind the explicit evidence-review gate in the chat workflow.
                     try:
