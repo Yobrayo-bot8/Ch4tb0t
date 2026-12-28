@@ -151,12 +151,29 @@ def collaborate_after_research(db: ResearchDB, project_id: int) -> dict[str, Any
                 db.log(project_id, f"Model role failed: {role}: {exc}", "warning")
 
     status = "completed" if results and not errors else ("partial" if results else "failed")
+    followups = []
+    for item in results:
+        if item["role"] != "independent_quality_review":
+            continue
+        match = __import__("re").search(
+            r"FOLLOW[- ]UP RESEARCH QUERIES\\s*:?\\s*(.*?)(?:\\n[A-Z][A-Z /_-]{3,}:|\\Z)",
+            item["output"], __import__("re")..I | __import__("re")..S
+        )
+        if match:
+            for line in match.group(1).splitlines():
+                query = __import__("re").sub(r"^\\s*(?:[-*•]|\\d+[.)])\\s*", "", line).strip()
+                query = query.strip(" \\t-")
+                if len(query) >= 12 and query.lower() != "none":
+                    followups.append(query[:240])
+        break
+    followups = list(dict.fromkeys(followups))[:5]
     summary = {
         "status": status,
         "completed_roles": [r["role"] for r in results],
         "failed_roles": errors,
         "source_count": processed,
         "finding_count": bundle["limits"]["finding_count_total"],
+        "followup_queries": followups,
         "note": "Model outputs are review aids, not factual verification. Claims must remain traceable to the saved source records.",
     }
     db.save_checkpoint(project_id, "model_collaboration_result",
