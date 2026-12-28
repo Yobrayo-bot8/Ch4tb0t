@@ -44,7 +44,7 @@ def test_openrouter_model_pool_tries_next_model(monkeypatch):
             raise AIUnavailable("rate limited")
         return "ok"
     monkeypatch.setattr(ai_providers,"complete",fake_complete)
-    configs={"openrouter":{"api_key":"or-key","model":"model-one\\nmodel-two"}}
+    configs={"openrouter":{"api_key":"or-key","model":"model-one\nmodel-two"}}
     result,provider,model=ai_providers.complete_with_fallback(
         configs,"openrouter","hello",allow_fallback=False)
     assert result=="ok"
