@@ -14,7 +14,7 @@ Implemented in the repository:
 - Bounded follow-up research passes and a background worker with a persistent SQLite job queue. Processed sources are skipped on retry; interrupted jobs are re-queued after the app process restarts.
 - Niche-aware research plans and chapter outlines for tax/finance, technology, agriculture, health, education, business, career and travel.
 - Extractive evidence candidates, heuristic conflict/coverage triage and a manual research-review gate.
-- Optional Groq and Gemini model adapters, evidence-bounded single-chapter and checkpointed full-book drafting.
+- Multi-provider AI adapters for Gemini, OpenAI, AIMLAPI and OpenRouter; session-only keys, model-ID overrides, connection testing and configurable fallback for evidence critique and chapter drafting.
 - User screenshot uploads, OCR text extraction and a generated illustrative chapter-roadmap diagram.
 - PDF, DOCX, EPUB and Markdown export; version metadata is retained while exported files are temporary.
 - Automated unit tests and GitHub Actions checks.
@@ -42,7 +42,9 @@ The default database path is `data/research_memory.sqlite3`. Set `RESEARCH_DB_PA
 
 ## AI providers
 
-The dashboard offers Groq and Gemini. API keys entered in the sidebar are session inputs and are not written to the project database. Choose a provider account/tier that explicitly permits zero-cost use, check its current limits and do not enable paid billing. Provider model names and quotas can change. Model output is assistance, not evidence.
+The dashboard supports Gemini (native Google GenAI API), OpenAI (OpenAI Chat Completions API), AIMLAPI and OpenRouter (OpenAI-compatible Chat Completions gateways). AIMLAPI and OpenRouter model IDs must be copied exactly from their current model catalogues; availability and compatibility can change. The app includes a connection test, per-provider model overrides and optional fallback across providers with configured keys. Fallback may use another provider's quota; disable it for strict provider selection.
+
+API keys entered in the sidebar are session inputs and are not written to the research database or Git repository. Use private host secrets/environment variables for persistent configuration; never commit keys. A connection test is a real API request and may consume quota or incur charges according to the provider account. Check pricing, free credits, limits and billing controls first. The app cannot guarantee free usage or prevent provider-side charges. Model output is assistance, not evidence. Screenshot OCR remains separate; sending images to vision models is not yet implemented.
 
 ## Deployment readiness
 
