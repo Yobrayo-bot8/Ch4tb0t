@@ -29,7 +29,7 @@ def draft_chapter_with_ai(db:ResearchDB,pid:int,chapter_id:int,provider:str,api_
     project=db.project(pid)
     chapter=db.row("SELECT * FROM chapters WHERE id=? AND project_id=?",(chapter_id,pid))
     if not chapter: raise ValueError("Chapter not found in this project.")
-    evidence=db.rows("""SELECT f.id,f.source_id,f.claim,f.detail,f.confidence,f.evidence,s.title,s.url,s.source_type,s.published_at
+    evidence=db.rows("""SELECT f.id,f.source_id,f.claim,f.detail,f.confidence,f.evidence,s.title,s.url,s.source_type,s.published_at,s.excerpt
                         FROM findings f LEFT JOIN sources s ON s.id=f.source_id
                         WHERE f.project_id=? ORDER BY f.id""",(pid,))
     if not evidence: raise ValueError("No evidence records available.")
