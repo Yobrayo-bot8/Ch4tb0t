@@ -10,6 +10,7 @@ CREATE TABLE IF NOT EXISTS findings(id INTEGER PRIMARY KEY AUTOINCREMENT,project
 CREATE TABLE IF NOT EXISTS tasks(id INTEGER PRIMARY KEY AUTOINCREMENT,project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,title TEXT NOT NULL,notes TEXT NOT NULL DEFAULT '',status TEXT NOT NULL DEFAULT 'pending',created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS chapters(id INTEGER PRIMARY KEY AUTOINCREMENT,project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,number INTEGER NOT NULL,title TEXT NOT NULL,objective TEXT NOT NULL DEFAULT '',body TEXT NOT NULL DEFAULT '',status TEXT NOT NULL DEFAULT 'planned',UNIQUE(project_id,number));
 CREATE TABLE IF NOT EXISTS checkpoints(id INTEGER PRIMARY KEY AUTOINCREMENT,project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,stage TEXT NOT NULL DEFAULT 'general',message TEXT NOT NULL DEFAULT '',data_json TEXT NOT NULL DEFAULT '{}',note TEXT NOT NULL DEFAULT '',created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS visual_evidence(id INTEGER PRIMARY KEY AUTOINCREMENT,project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,filename TEXT NOT NULL,file_path TEXT NOT NULL,caption TEXT NOT NULL DEFAULT '',source_url TEXT NOT NULL DEFAULT '',created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS logs(id INTEGER PRIMARY KEY AUTOINCREMENT,project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,message TEXT NOT NULL,level TEXT NOT NULL DEFAULT 'info',created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 """
 class ResearchDB:
@@ -57,5 +58,5 @@ class ResearchDB:
  def status(self,pid):
   self.project(pid)
   return {"sources_count":self.row("SELECT COUNT(*) n FROM sources WHERE project_id=?",(pid,))["n"],"findings_count":self.row("SELECT COUNT(*) n FROM findings WHERE project_id=?",(pid,))["n"],"checkpoints_count":self.row("SELECT COUNT(*) n FROM checkpoints WHERE project_id=?",(pid,))["n"]}
- def project_status(self,pid):
+ def add_visual(self,pid,filename,file_path,caption="",source_url=""):\n  with self.connect() as c:\n   cur=c.execute("INSERT INTO visual_evidence(project_id,filename,file_path,caption,source_url) VALUES(?,?,?,?,?)",(pid,filename,file_path,caption,source_url)); return int(cur.lastrowid)\n def list_visuals(self,pid): return self.rows("SELECT * FROM visual_evidence WHERE project_id=? ORDER BY id DESC",(pid,))\n def project_status(self,pid):
   p=self.project(pid); s=self.status(pid); p.update({"source_count":s["sources_count"],"finding_count":s["findings_count"]}); return p
