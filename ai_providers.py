@@ -1,44 +1,71 @@
-"""Optional AI adapters. API keys are read from environment or entered for one session.
-No key is written to the research database or Git repository.
-"""
+"""Multi-provider AI adapters and safe fallback orchestration."""
 from __future__ import annotations
 import os
+from typing import Mapping, Any
 
-class AIUnavailable(RuntimeError): pass
+class AIUnavailable(RuntimeError):
+    """A provider is not configured or could not complete the request."""
+
+PROVIDER_ENV={"openai":"OPENAI_API_KEY","gemini":"GEMINI_API_KEY","aimlapi":"AIMLAPI_API_KEY","openrouter":"OPENROUTER_API_KEY"}
+BASE_URLS={"aimlapi":"https://api.aimlapi.com/v1","openrouter":"https://openrouter.ai/api/v1"}
+DEFAULT_MODELS={"openai":"gpt-4.1-mini","gemini":"gemini-2.5-flash","aimlapi":"","openrouter":""}
+
+def configured_key(provider: str, supplied: str | None = None) -> str:
+    name=(provider or "").strip().lower()
+    return (supplied or os.getenv(PROVIDER_ENV.get(name,""),"")).strip()
 
 def complete(provider: str, api_key: str, prompt: str, model: str | None = None,
-             system: str = "You are a careful research assistant. Never invent facts or citations.") -> str:
-    provider=(provider or "").lower().strip()
-    if not api_key: raise AIUnavailable("Add an API key for the selected provider.")
-    if provider == "openai":
-        try:
-            from openai import OpenAI
-        except ImportError as e: raise AIUnavailable("Install the openai package.") from e
-        client=OpenAI(api_key=api_key)
-        response=client.responses.create(
-            model=model or os.getenv("OPENAI_MODEL","gpt-4.1-mini"),
-            instructions=system, input=prompt
-        )
-        return response.output_text.strip()
-    if provider == "groq":
-        try:
-            from openai import OpenAI
-        except ImportError as e: raise AIUnavailable("Install the openai package.") from e
-        client=OpenAI(api_key=api_key,base_url="https://api.groq.com/openai/v1")
-        response=client.chat.completions.create(
-            model=model or os.getenv("GROQ_MODEL","llama-3.3-70b-versatile"),
-            messages=[{"role":"system","content":system},{"role":"user","content":prompt}],
-            temperature=0.2
-        )
-        return (response.choices[0].message.content or "").strip()
-    if provider == "gemini":
+             system: str = "You are a careful research assistant. Never invent facts or citations.",
+             timeout: float = 90.0) -> str:
+    name=(provider or "").strip().lower()
+    key=configured_key(name,api_key)
+    if not key: raise AIUnavailable(f"No API key configured for {name or 'the selected provider'}.")
+    selected=(model or os.getenv(f"{name.upper()}_MODEL") or DEFAULT_MODELS.get(name) or "").strip()
+    if name=="gemini":
+        if not selected: raise AIUnavailable("Enter a Gemini model ID.")
         try:
             from google import genai
-        except ImportError as e: raise AIUnavailable("Install google-genai.") from e
-        client=genai.Client(api_key=api_key)
-        response=client.models.generate_content(
-            model=model or os.getenv("GEMINI_MODEL","gemini-2.5-flash"),
-            contents=system+"\n\n"+prompt
-        )
-        return (response.text or "").strip()
-    raise AIUnavailable("Choose Groq or Gemini. OpenAI is not enabled in the zero-cost dashboard.")
+            from google.genai import types
+            client=genai.Client(api_key=key,http_options=types.HttpOptions(timeout=int(timeout*1000)))
+            response=client.models.generate_content(model=selected,contents=system+"\n\n"+prompt,
+                config=types.GenerateContentConfig(temperature=0.2))
+            result=(response.text or "").strip()
+        except Exception as exc: raise AIUnavailable(f"Gemini request failed: {exc}") from exc
+    elif name in ("openai","aimlapi","openrouter"):
+        if not selected: raise AIUnavailable(f"Enter the exact {name.upper()} model ID from its current model catalogue.")
+        try:
+            from openai import OpenAI
+            kwargs: dict[str,Any]={"api_key":key,"timeout":timeout,"max_retries":1}
+            if name in BASE_URLS: kwargs["base_url"]=BASE_URLS[name]
+            if name=="openrouter":
+                kwargs["default_headers"]={"HTTP-Referer":os.getenv("OPENROUTER_SITE_URL","https://localhost"),
+                                           "X-Title":os.getenv("OPENROUTER_APP_NAME","Private E-book Research Studio")}
+            client=OpenAI(**kwargs)
+            response=client.chat.completions.create(model=selected,
+                messages=[{"role":"system","content":system},{"role":"user","content":prompt}],
+                temperature=0.2)
+            result=(response.choices[0].message.content or "").strip()
+        except Exception as exc: raise AIUnavailable(f"{name.upper()} request failed: {exc}") from exc
+    else: raise AIUnavailable(f"Unsupported provider: {name}.")
+    if not result: raise AIUnavailable(f"{name.upper()} returned an empty response.")
+    return result
+
+def complete_with_fallback(configs: Mapping[str,Mapping[str,str]], preferred: str, prompt: str,
+                           model_overrides: Mapping[str,str] | None=None,
+                           system: str="You are a careful research assistant. Never invent facts or citations.",
+                           allow_fallback: bool=True) -> tuple[str,str,str]:
+    preferred=(preferred or "").strip().lower()
+    order=[preferred]
+    if allow_fallback: order.extend(p for p in ("gemini","openai","aimlapi","openrouter") if p!=preferred)
+    errors=[]
+    for name in order:
+        cfg=configs.get(name) or {}
+        key=configured_key(name,cfg.get("api_key"))
+        if not key: continue
+        model=((model_overrides or {}).get(name) or cfg.get("model") or "").strip() or None
+        try:
+            result=complete(name,key,prompt,model,system)
+            return result,name,model or DEFAULT_MODELS.get(name,"")
+        except AIUnavailable as exc: errors.append(f"{name}: {exc}")
+    detail="; ".join(errors) if errors else "No configured API keys were found."
+    raise AIUnavailable("No configured AI provider completed the request. "+detail)
