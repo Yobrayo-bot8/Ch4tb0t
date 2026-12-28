@@ -538,6 +538,18 @@ def handle_chat(user_text):
     if project and any(x in low for x in ["draft the ebook","write the ebook","draft the book","write the book","create the chapters"]):
         try:
             chapters=db.rows("SELECT id,number,title,status FROM chapters WHERE project_id=? ORDER BY number",(project["id"],))
+            # A provisional outline may exist before source review. Never let its
+            # existence bypass the explicit evidence-review checkpoint.
+            if not project.get("last_verified_at"):
+                plan=project_plan(project); report=assess(db,project["id"],plan)
+                if not report.get("candidate_ready"):
+                    assistant_reply("I won't start full drafting yet. The evidence gate still shows gaps: "
+                        + str(report.get("checks",{})) + ". Continue research or document unresolved gaps first.")
+                    return
+                assistant_reply("The provisional chapter structure is ready, and the evidence has reached the review threshold. "
+                    "Please inspect the saved sources, dates, official guidance, conflicts and gaps, then say "
+                    "**'I have reviewed the sources'**. Model agreement is not a substitute for this check.")
+                return
             if not chapters:
                 plan=project_plan(project); report=assess(db,project["id"],plan)
                 if not report.get("candidate_ready"):
