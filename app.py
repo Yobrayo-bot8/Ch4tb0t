@@ -13,6 +13,7 @@ from research_plan import build_plan,completeness_report
 from cleanup import cleanup
 from research_gate import assess
 from ai_providers import DEFAULT_TASK_ROUTES,DEFAULT_OPENROUTER_POOL
+from visual_workflow import sync_visual_requests, attach_upload_to_request
 
 st.set_page_config(page_title="Yobrix AI",page_icon="✨",layout="wide")
 
@@ -385,7 +386,7 @@ def save_chat_uploads(files, caption="User-provided screenshot"):
         if suffix not in {".png",".jpg",".jpeg",".webp"}: continue
         target=folder/(uuid.uuid4().hex+suffix)
         target.write_bytes(item.getvalue())
-        db.add_visual(project["id"],item.name,str(target),caption,"")
+        attach_upload_to_request(db,project["id"],item.name,str(target),caption)
         count+=1
     return f"Saved {count} screenshot(s) to **{project['name']}**. I can use them as project visuals and evidence; please tell me what each one demonstrates if the context isn't obvious."
 
@@ -564,7 +565,22 @@ def handle_chat(user_text):
             with st.spinner("Yobrix is drafting chapters from the saved evidence and checkpointing progress..."):
                 completed=draft_all_chapters_with_ai(db,project["id"],provider,api_key,model or None,
                     provider_configs,allow_fallback,task_routes)
-            assistant_reply(f"Drafting pass finished for **{len(completed)} chapter(s)**. The chapters are saved with checkpoints. Please review citations and research gaps; then say **'Export PDF'** when you're ready.")
+            visual_requests=sync_visual_requests(db,project["id"])
+            pending_visuals=[item for item in visual_requests if item.get("status")=="pending"]
+            if pending_visuals:
+                request_lines="\\n".join(
+                    f"- **{item['title']}**\\n  {item.get('notes','')}"
+                    for item in pending_visuals[:8]
+                )
+                assistant_reply(
+                    f"Drafting saved **{len(completed)} chapter(s)**. I also found **{len(pending_visuals)} visual request(s)**. "
+                    "These are real placements in the manuscript, not fabricated screenshots.\\n\\n"
+                    + request_lines
+                    + "\\n\\nFor a website screenshot, open the named site/page, hide personal information, capture the relevant screen, "
+                    "then attach it here with a short description. I'll associate it with the matching visual request and place it in the book."
+                )
+            else:
+                assistant_reply(f"Drafting pass finished for **{len(completed)} chapter(s)**. Chapters are checkpointed. The visual scan found no outstanding screenshot requests. Review citations and research gaps, then say **'Export PDF'** when ready.")
         except Exception as exc: assistant_reply(f"Drafting stopped: {exc}. Any completed chapter checkpoints remain saved.")
         return
 
@@ -850,7 +866,7 @@ if chat_value:
     if prompt:
         chat_save("user",prompt)
     if attached:
-        upload_result=save_chat_uploads(attached,"Image attached in the conversation")
+        upload_result=save_chat_uploads(attached,prompt or "User-provided screenshot")
         assistant_reply(upload_result)
     if prompt:
         handle_chat(prompt)
