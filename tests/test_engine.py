@@ -123,6 +123,26 @@ class EngineTests(unittest.TestCase):
         self.assertIn("pdf", versions[0]["formats_json"])
         self.assertEqual(versions[0]["verified_at"], verified)
 
+    def test_research_loop_is_bounded_and_checkpoints_each_pass(self):
+        from unittest.mock import patch
+        from researcher import research_project
+        results = [
+            {"candidates": 4, "attempted": 3, "processed": 2, "failed": 1,
+             "already_processed": 0, "connector_errors": []},
+            {"candidates": 2, "attempted": 1, "processed": 0, "failed": 1,
+             "already_processed": 1, "connector_errors": []},
+        ]
+        with patch("researcher._research_pass", side_effect=results) as mocked:
+            total = research_project(self.db, self.pid, "sample topic",
+                                     queries=["question one", "question two"], max_rounds=4)
+        self.assertEqual(mocked.call_count, 2)
+        self.assertEqual(total["rounds"], 2)
+        self.assertEqual(total["processed"], 2)
+        stages = [row["stage"] for row in self.db.rows(
+            "SELECT stage FROM checkpoints WHERE project_id=? ORDER BY id", (self.pid,))]
+        self.assertEqual(stages.count("research_round_started"), 2)
+        self.assertEqual(stages.count("research_round_complete"), 2)
+
     def test_persistent_job_queue_and_recovery(self):
         job_id = self.db.enqueue_job(self.pid, payload={"query": "test"})
         claimed = self.db.claim_job()
