@@ -34,3 +34,31 @@ def test_no_keys_returns_clear_error():
 def test_unknown_provider_is_rejected():
     with pytest.raises(AIUnavailable,match="Unsupported provider"):
         ai_providers.complete("not-a-provider","key","hello")
+
+
+def test_openrouter_model_pool_tries_next_model(monkeypatch):
+    calls=[]
+    def fake_complete(provider,key,prompt,model=None,system=""):
+        calls.append((provider,model))
+        if model=="model-one":
+            raise AIUnavailable("rate limited")
+        return "ok"
+    monkeypatch.setattr(ai_providers,"complete",fake_complete)
+    configs={"openrouter":{"api_key":"or-key","model":"model-one\\nmodel-two"}}
+    result,provider,model=ai_providers.complete_with_fallback(
+        configs,"openrouter","hello",allow_fallback=False)
+    assert result=="ok"
+    assert provider=="openrouter"
+    assert model=="model-two"
+    assert calls==[("openrouter","model-one"),("openrouter","model-two")]
+
+
+def test_openrouter_model_pool_accepts_comma_separated_ids(monkeypatch):
+    calls=[]
+    def fake_complete(provider,key,prompt,model=None,system=""):
+        calls.append(model)
+        return "ok"
+    monkeypatch.setattr(ai_providers,"complete",fake_complete)
+    configs={"openrouter":{"api_key":"or-key","model":"first, second"}}
+    ai_providers.complete_with_fallback(configs,"openrouter","hello",allow_fallback=False)
+    assert calls==["first"]
