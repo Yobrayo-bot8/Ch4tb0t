@@ -115,7 +115,7 @@ def build_pdf(dest, project, chapters, sources, visuals):
                     for x in block.splitlines() if x.startswith(("- ","* "))]
                 story.append(ListFlowable(items,bulletType="bullet",leftIndent=16,bulletFontSize=6,spaceAfter=8))
             elif block.lower().startswith("[visual:"):
-                description=re.sub(r"^\\[visual:\\s*|\\]$", "", block, flags=re.I).strip()
+                description=re.sub(r"^\[visual:\s*|\]$", "", block, flags=re.I).strip()
                 target_words=set(re.findall(r"[a-z0-9]{3,}",description.lower()))
                 ranked=[]
                 for visual in visuals:
