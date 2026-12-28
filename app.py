@@ -38,7 +38,7 @@ db=ResearchDB(db_path); db.init()
 cleanup(older_than_hours=12)
 with st.sidebar:
     st.subheader("AI provider")
-    provider=st.selectbox("Provider",["None (manual/basic)","Groq","Gemini","OpenAI"])
+    provider=st.selectbox("Provider",["None (manual/basic)","Groq","Gemini"])
     api_key=st.text_input("API key (session only)",type="password",help="Not written to the project database.")
     model=st.text_input("Model override (optional)",placeholder="Use provider default")
     st.caption("API usage may cost money. Provider quotas and model availability vary.")
