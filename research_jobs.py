@@ -6,6 +6,7 @@ import time
 from database import ResearchDB
 from researcher import research_project
 from collaboration import collaborate_after_research
+from writer import create_outline
 
 _workers = {}
 _guard = threading.Lock()
@@ -47,6 +48,15 @@ def _run(db_path):
                         collaboration = {"status": "failed", "error": str(exc)[:1200]}
                         db.log(job["project_id"], f"Multi-model collaboration could not complete: {exc}", "warning")
                     result["model_collaboration"] = collaboration
+                    # Prepare a provisional chapter structure immediately; factual drafting
+                    # remains behind the explicit evidence-review gate in the chat workflow.
+                    try:
+                        outline = create_outline(db, job["project_id"])
+                        result["outline"] = {"status": "created", "chapter_count": len(outline)}
+                        db.log(job["project_id"], f"Provisional chapter structure prepared automatically: {len(outline)} chapters.")
+                    except Exception as exc:
+                        result["outline"] = {"status": "failed", "error": str(exc)[:800]}
+                        db.log(job["project_id"], f"Automatic outline preparation failed: {exc}", "warning")
                     db.finish_job(job["id"], result)
                     db.log(job["project_id"],
                         f"Research job {job['id']} finished: {processed} sources extracted, {failed} failed, {reused} already processed. Model collaboration: {collaboration.get('status', 'unknown')}.")
