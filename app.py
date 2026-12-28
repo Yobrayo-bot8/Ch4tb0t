@@ -11,6 +11,7 @@ from verifier import verify
 from publisher import publish
 from research_plan import build_plan,completeness_report
 from cleanup import cleanup
+from research_gate import assess
 
 st.set_page_config(page_title="Research-first E-book Studio",page_icon="📚",layout="wide")
 try:
@@ -95,7 +96,13 @@ if pid:
         status=db.status(pid)
         c1,c2,c3=st.columns(3); c1.metric("Sources",status["sources_count"]); c2.metric("Findings",status["findings_count"]); c3.metric("Checkpoints",status["checkpoints_count"])
         st.dataframe(db.rows("SELECT id,title,url,status,error FROM sources WHERE project_id=? ORDER BY id DESC",(pid,)),use_container_width=True)
-        if st.button("Create / refresh chapter outline"): create_outline(db,pid); st.success("Outline saved.")
+        gate_report=assess(db,pid,plan)
+        human_approved=st.checkbox("I have personally reviewed the sources, evidence, dates, conflicts and remaining gaps.")
+        st.json(gate_report)
+        if st.button("Create / refresh chapter outline",disabled=not (gate_report["candidate_ready"] and human_approved)):
+            create_outline(db,pid)
+            db.save_checkpoint(pid,"human_research_approval","User confirmed manual evidence review")
+            st.success("Outline saved after the research gate and manual review confirmation.")
         chapters=db.rows("SELECT id,number,title,objective,status FROM chapters WHERE project_id=? ORDER BY number",(pid,))
         if chapters:
             st.dataframe(chapters,use_container_width=True)
