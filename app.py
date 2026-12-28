@@ -31,6 +31,34 @@ if not st.session_state.get("authenticated",False):
     elif login: st.error("Incorrect password.")
     st.stop()
 
+def load_ai_settings():
+    path=Path(os.getenv("AI_CONFIG_PATH",str(Path.home()/".config"/"ebook_studio"/"providers.json")))
+    try:
+        data=json.loads(path.read_text(encoding="utf-8"))
+        return data if isinstance(data,dict) else {}
+    except (FileNotFoundError,json.JSONDecodeError,OSError):
+        return {}
+
+def save_ai_setting(provider_name: str, api_key: str, model_id: str) -> None:
+    path=Path(os.getenv("AI_CONFIG_PATH",str(Path.home()/".config"/"ebook_studio"/"providers.json")))
+    path.parent.mkdir(parents=True,exist_ok=True)
+    try: os.chmod(path.parent,0o700)
+    except OSError: pass
+    try:
+        stored=json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(stored,dict): stored={}
+    except (FileNotFoundError,json.JSONDecodeError,OSError): stored={}
+    stored[provider_name]={"api_key":api_key.strip(),"model":model_id.strip()}
+    temporary=path.with_suffix(".tmp")
+    temporary.write_text(json.dumps(stored,ensure_ascii=False,indent=2),encoding="utf-8")
+    try: os.chmod(temporary,0o600)
+    except OSError: pass
+    temporary.replace(path)
+    try: os.chmod(path,0o600)
+    except OSError: pass
+
+_saved_ai_settings=load_ai_settings()
+
 st.title("📚 Research-first E-book Studio")
 st.caption("Private single-user workspace · Evidence first, writing second")
 db_path=os.getenv("RESEARCH_DB_PATH","data/research_memory.sqlite3")
@@ -40,7 +68,7 @@ start_worker(db_path)
 cleanup(older_than_hours=12)
 with st.sidebar:
     st.subheader("AI provider control centre")
-    st.caption("Keys entered here remain in this Streamlit session; they are not saved to project memory.")
+    st.caption("Provider keys and model IDs are saved privately on this server after a successful connection test.")
     provider_labels={"None (manual/basic)":"none","Gemini":"gemini","OpenAI":"openai","AIMLAPI":"aimlapi","OpenRouter":"openrouter"}
     provider_label=st.selectbox("Primary AI provider",list(provider_labels))
     provider=provider_labels[provider_label]
@@ -48,8 +76,12 @@ with st.sidebar:
     model_overrides={}
     for name,label in (("gemini","Gemini"),("openai","OpenAI"),("aimlapi","AIMLAPI"),("openrouter","OpenRouter")):
         with st.expander(label+" configuration",expanded=(name==provider)):
+            saved_cfg=_saved_ai_settings.get(name,{})
+            if not isinstance(saved_cfg,dict): saved_cfg={}
+            st.session_state.setdefault("ai_key_"+name,str(saved_cfg.get("api_key","")))
+            st.session_state.setdefault("ai_model_"+name,str(saved_cfg.get("model","")))
             key=st.text_input(label+" API key",type="password",key="ai_key_"+name,
-                              help="Session-only. Never paste this key into chat or commit it to GitHub.")
+                              help="Saved privately on this server after a successful test. Never paste it into chat or GitHub.")
             placeholder={"gemini":"gemini-3.5-flash-lite","openai":"gpt-4.1-mini",
                          "aimlapi":"Exact model ID from AIMLAPI catalogue",
                          "openrouter":"Exact model ID from OpenRouter catalogue"}[name]
@@ -58,16 +90,19 @@ with st.sidebar:
             model_overrides[name]=chosen_model.strip()
     api_key=provider_configs.get(provider,{}).get("api_key","")
     model=model_overrides.get(provider,"")
-    allow_fallback=st.checkbox("Automatically try another configured provider if this one fails",value=True)
+    allow_fallback=st.checkbox("Automatically try another configured provider if this one fails",value=False)
     if st.button("Test AI connection"):
         from ai_providers import complete_with_fallback,AIUnavailable
         try:
-            with st.spinner("Sending a short test request..."):
+            if provider=="none": raise AIUnavailable("Select a provider first.")
+            with st.spinner("Testing the selected provider only..."):
                 _,used,used_model=complete_with_fallback(provider_configs,provider,
                     "Reply with exactly: CONNECTION_OK",model_overrides=model_overrides,
-                    allow_fallback=allow_fallback)
-            st.success(f"Connection successful: {used} · {used_model}")
-            st.caption("This test uses a real API request and may consume quota or incur charges under your provider account.")
+                    allow_fallback=False)
+            save_ai_setting(provider,provider_configs[provider]["api_key"],model_overrides[provider])
+            _saved_ai_settings[provider]={"api_key":provider_configs[provider]["api_key"],"model":model_overrides[provider]}
+            st.success(f"Connection successful and settings saved: {used} · {used_model}")
+            st.caption("This provider key and model are saved privately on the server and reload on future visits. The test may consume quota or incur charges.")
         except AIUnavailable as exc: st.error(str(exc))
     st.caption("Check each provider's pricing, free credits and billing controls. The app cannot prevent provider-side charges.")
     st.divider()
