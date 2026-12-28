@@ -18,7 +18,7 @@ Set `APP_PASSWORD` before starting the app; the Streamlit interface blocks acces
 
 ## AI providers
 
-The interface supports optional OpenAI and Gemini API calls for research-plan generation and evidence critique. Enter a key for the current session or configure secrets/environment variables in the host. API calls may incur charges. Keys are not stored in the research database. Model output is assistance, not source evidence; verify claims against original sources.
+The interface supports optional Groq (free-tier, quota-limited where offered), Gemini, and OpenAI API calls for research-plan generation and evidence critique. Enter a key for the current session or configure secrets/environment variables in the host. API calls may incur charges. Keys are not stored in the research database. Model output is assistance, not source evidence; verify claims against original sources.
 
 ## Deployment
 
