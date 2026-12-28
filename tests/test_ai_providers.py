@@ -71,7 +71,7 @@ def test_task_router_uses_task_specific_openrouter_pool(monkeypatch):
         return "task result"
     monkeypatch.setattr(ai_providers,"complete",fake_complete)
     configs={"openrouter":{"api_key":"or-key","model":"generic-model"}}
-    routes={"chapter_drafting":"writer-primary:free\\nwriter-backup:free"}
+    routes={"chapter_drafting":"writer-primary:free\nwriter-backup:free"}
     result,provider,model=ai_providers.complete_for_task(
         "chapter_drafting",configs,"write a chapter",task_routes=routes,allow_fallback=False)
     assert result=="task result"
@@ -104,7 +104,7 @@ def test_task_router_retries_next_model_in_same_task_pool(monkeypatch):
         return "backup result"
     monkeypatch.setattr(ai_providers,"complete",fake_complete)
     configs={"openrouter":{"api_key":"or-key"}}
-    routes={"quality_review":"primary:free\\nbackup:free"}
+    routes={"quality_review":"primary:free\nbackup:free"}
     result,provider,model=ai_providers.complete_for_task(
         "quality_review",configs,"review",task_routes=routes,allow_fallback=False)
     assert result=="backup result"
