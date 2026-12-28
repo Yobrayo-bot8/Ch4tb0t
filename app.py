@@ -400,15 +400,15 @@ def handle_chat(user_text):
     # Accept complete natural-language briefs without requiring the old wizard.
     # A full brief is stored verbatim as purpose so assumptions and constraints survive.
     brief_intent = bool(re.search(
-        r"^(?:please\\s+)?(?:create|make|write|develop|prepare|produce|build)\\b", low
-    )) and bool(re.search(r"\\b(ebook|e-book|book|guide|handbook)\\b", low))
+        r"^(?:please\s+)?(?:create|make|write|develop|prepare|produce|build)\b", low
+    )) and bool(re.search(r"\b(ebook|e-book|book|guide|handbook)\b", low))
     if brief_intent:
         topic_match = re.search(
-            r"\\b(?:guide|handbook|ebook|e-book|book)\\s+(?:about|on|to|for)\\s+(.+?)(?:[.!?]\\s|$)",
+            r"\b(?:guide|handbook|ebook|e-book|book)\s+(?:about|on|to|for)\s+(.+?)(?:[.!?]\s|$)",
             text, re.I
         )
         if not topic_match:
-            topic_match = re.search(r"\\babout\\s+(.+?)(?:[.!?]\\s|$)", text, re.I)
+            topic_match = re.search(r"\babout\s+(.+?)(?:[.!?]\s|$)", text, re.I)
         extracted_topic = topic_match.group(1).strip(" .,:;!?") if topic_match else ""
         if extracted_topic:
             topic = extracted_topic[:220]
@@ -421,9 +421,9 @@ def handle_chat(user_text):
             try:
                 job = queue_project_research(project)
                 assistant_reply(
-                    f"I've interpreted your brief and created **{name}**.\\n\\n"
-                    f"- **Topic:** {topic}\\n- **Audience:** {audience}\\n"
-                    f"- **Research job:** #{job}\\n\\n"
+                    f"I've interpreted your brief and created **{name}**.\n\n"
+                    f"- **Topic:** {topic}\n- **Audience:** {audience}\n"
+                    f"- **Research job:** #{job}\n\n"
                     "Research will run first. Once usable sources are extracted, YOBRIX will automatically "
                     "run independent model synthesis and quality-review roles against the same saved evidence. "
                     "Their findings will be stored as review material; they do not replace source verification."
