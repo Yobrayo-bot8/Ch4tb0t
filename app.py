@@ -90,7 +90,7 @@ with tab_new:
             new_pid=db.create_project(name.strip(),topic.strip(),audience.strip(),purpose.strip())
             st.success(f"Created project #{new_pid}. Select it in the Active project list after the page refreshes.")
             try:
-                plan=build_plan(topic,audience,purpose,provider if provider!="none" else None,api_key or None,model or None)
+                plan=build_plan(topic,audience,purpose,provider if provider!="none" else None,api_key or None,model or None,provider_configs,allow_fallback)
                 db.save_checkpoint(new_pid,"research_plan","Initial research plan created",plan)
                 st.json(plan)
             except Exception as exc: st.error(f"Project created, but plan generation failed: {exc}")
@@ -178,7 +178,7 @@ if pid:
         st.caption("Coverage matching is heuristic triage, not proof of completeness or accuracy.")
         if provider!="none" and any(c.get("api_key") for c in provider_configs.values()) and st.button("AI critique of evidence"):
             try:
-                from ai_providers import complete
+                from ai_providers import complete_with_fallback
                 compact=[{"id":f["id"],"claim":f["claim"],"detail":f["detail"],"source":f["url"]} for f in findings[:120]]
                 prompt="Identify unsupported claims, gaps, conflicts, stale information and further research questions. Do not claim to have opened or verified the source URLs.\n"+json.dumps({"plan":plan,"findings":compact},ensure_ascii=False)
                 with st.spinner("Reviewing evidence..."):
