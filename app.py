@@ -50,7 +50,7 @@ with st.sidebar:
         with st.expander(label+" configuration",expanded=(name==provider)):
             key=st.text_input(label+" API key",type="password",key="ai_key_"+name,
                               help="Session-only. Never paste this key into chat or commit it to GitHub.")
-            placeholder={"gemini":"gemini-2.5-flash","openai":"gpt-4.1-mini",
+            placeholder={"gemini":"gemini-3.5-flash-lite","openai":"gpt-4.1-mini",
                          "aimlapi":"Exact model ID from AIMLAPI catalogue",
                          "openrouter":"Exact model ID from OpenRouter catalogue"}[name]
             chosen_model=st.text_input(label+" model ID",key="ai_model_"+name,placeholder=placeholder)
