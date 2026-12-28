@@ -12,7 +12,7 @@ def verify(db:ResearchDB,pid:int):
         body = chapter["body"] or ""
         if not body.strip():
             issues.append(f"Chapter {chapter['number']} has no draft.")
-        markers = re.findall(r"\\[S(\\d+)\\]", body)
+        markers = re.findall(r"\[S(\d+)\]", body)
         citation_counts[chapter["number"]] = len(markers)
         if body.strip() and not markers and "RESEARCH GAP:" not in body:
             issues.append(f"Chapter {chapter['number']} has no source markers; review or add citations.")
