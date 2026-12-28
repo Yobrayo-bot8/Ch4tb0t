@@ -87,7 +87,7 @@ with st.sidebar:
             st.session_state.setdefault("ai_key_"+name,str(saved_cfg.get("api_key","")))
             default_model=str(saved_cfg.get("model",""))
             if name=="openrouter" and not default_model:
-                default_model="\\n".join(DEFAULT_OPENROUTER_POOL)
+                default_model="\n".join(DEFAULT_OPENROUTER_POOL)
             st.session_state.setdefault("ai_model_"+name,default_model)
             key=st.text_input(label+" API key",type="password",key="ai_key_"+name,
                               help="Saved privately on this server after a successful test. Never paste it into chat or GitHub.")
@@ -116,7 +116,7 @@ with st.sidebar:
     }
     task_routes={}
     for task,label in task_labels.items():
-        defaults="\\n".join(DEFAULT_TASK_ROUTES[task])
+        defaults="\n".join(DEFAULT_TASK_ROUTES[task])
         saved_routes=_saved_ai_settings.get("_task_routes",{})
         initial=str(saved_routes.get(task,defaults)) if isinstance(saved_routes,dict) else defaults
         st.session_state.setdefault("task_route_"+task,initial)
