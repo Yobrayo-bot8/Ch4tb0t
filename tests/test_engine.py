@@ -113,6 +113,16 @@ class EngineTests(unittest.TestCase):
         self.assertTrue(any("clinical" in x.lower() or "health" in x.lower()
                             for x in health["source_strategy"]))
 
+    def test_verification_and_version_metadata(self):
+        verified = self.db.record_verification(self.pid)
+        self.assertTrue(verified)
+        version_id = self.db.record_version(self.pid, ["pdf", "epub"])
+        self.assertGreater(version_id, 0)
+        versions = self.db.list_versions(self.pid)
+        self.assertEqual(versions[0]["version_number"], 1)
+        self.assertIn("pdf", versions[0]["formats_json"])
+        self.assertEqual(versions[0]["verified_at"], verified)
+
     def test_persistent_job_queue_and_recovery(self):
         job_id = self.db.enqueue_job(self.pid, payload={"query": "test"})
         claimed = self.db.claim_job()
