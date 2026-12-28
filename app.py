@@ -182,6 +182,27 @@ if pid:
             if file.exists():
                 st.image(str(file),caption=(visual["caption"] or visual["filename"]),use_container_width=True)
                 if visual["source_url"]:st.caption(visual["source_url"])
+        if st.button("Read text from screenshots (OCR)"):
+            try:
+                from ocr import extract_image_text
+                extracted=0
+                for visual in visuals:
+                    image_path=Path(visual["file_path"])
+                    if not image_path.is_file():
+                        continue
+                    text=extract_image_text(image_path)
+                    if len(text.strip())<20:
+                        continue
+                    marker="OCR screenshot: "+visual["filename"]
+                    exists=db.row("SELECT id FROM findings WHERE project_id=? AND source_url=? AND evidence LIKE '%OCR extracted%' LIMIT 1",(pid,marker))
+                    if exists:
+                        continue
+                    db.add_finding(pid,marker,text[:12000],visual["source_url"] or marker,
+                                   "low",None,"OCR extracted from user-provided screenshot; manually verify text and context.")
+                    extracted+=1
+                st.success(f"Extracted text from {extracted} screenshot(s). OCR text is unverified and now appears in the evidence review.")
+            except Exception as exc:
+                st.error(f"OCR could not run: {exc}. The host needs the Tesseract OCR system package.")
         st.subheader("Structural verification"); st.json(verify(db,pid))
 
     with tab_publish:
