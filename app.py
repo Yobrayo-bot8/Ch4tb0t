@@ -108,7 +108,7 @@ def render_yobrix_brand():
     # Use the exact logo file supplied by the owner. Do not substitute the old concept.
     png_logo=Path(__file__).parent/"assets"/"file_000000002248920e959888ace77dedcf.png"
     if png_logo.is_file():
-        st.image(str(png_logo),width=360)
+        st.image(str(png_logo),width=230)
         st.caption("RESEARCH  •  CREATE  •  INNOVATE")
     else:
         st.warning("Yobrix logo not found. Check assets/file_000000002248920e959888ace77dedcf.png.")
@@ -455,25 +455,57 @@ def handle_chat(user_text):
 
 st.markdown("""
 <style>
-.yb-hero{padding:20px 24px;border:1px solid rgba(125,211,252,.18);border-radius:24px;
-background:linear-gradient(120deg,rgba(9,25,49,.78),rgba(39,20,67,.62));
-box-shadow:0 18px 55px rgba(0,0,0,.25),inset 0 1px rgba(255,255,255,.08);backdrop-filter:blur(22px)}
-.yb-muted{color:#9fb2ce;font-size:.92rem}
-[data-testid="stChatMessage"]{background:linear-gradient(140deg,rgba(20,33,58,.66),rgba(20,17,42,.58));
-border:1px solid rgba(145,180,230,.13);border-radius:20px;padding:12px 16px;margin:.65rem 0;
+/* YOBRIX premium conversation workspace */
+.yb-hero{position:relative;overflow:hidden;padding:25px 28px;margin:4px 0 20px;
+border:1px solid rgba(126,190,255,.22);border-radius:26px;
+background:linear-gradient(115deg,rgba(9,25,48,.94),rgba(24,24,54,.91) 58%,rgba(35,20,62,.9));
+box-shadow:0 22px 60px rgba(0,0,0,.30),inset 0 1px 0 rgba(255,255,255,.09)}
+.yb-hero:after{content:"";position:absolute;width:240px;height:240px;right:-75px;top:-125px;
+border-radius:50%;background:rgba(45,190,255,.13);filter:blur(28px);pointer-events:none}
+.yb-eyebrow{font-size:10px;letter-spacing:3px;color:#75eaff;font-weight:800}
+.yb-hero h1{font-size:clamp(1.65rem,3vw,2.35rem);margin:.45rem 0 .4rem;line-height:1.12}
+.yb-muted{color:#aabbd5;font-size:.94rem;max-width:690px;line-height:1.6}
+.yb-section-label{font-size:.72rem;letter-spacing:1.8px;text-transform:uppercase;color:#82dff4;font-weight:800;margin:18px 0 8px}
+.yb-project-strip{padding:13px 17px;border:1px solid rgba(130,178,235,.19);border-radius:17px;
+background:linear-gradient(110deg,rgba(16,34,59,.83),rgba(24,22,48,.78));margin:12px 0 18px}
+[data-testid="stChatMessage"]{padding:17px 19px;margin:13px auto;max-width:900px;
+border:1px solid rgba(145,180,230,.16);border-radius:21px;
+background:linear-gradient(145deg,rgba(20,34,59,.82),rgba(17,19,42,.78));
+box-shadow:0 12px 34px rgba(0,0,0,.17),inset 0 1px 0 rgba(255,255,255,.045);
 backdrop-filter:blur(18px)}
-[data-testid="stChatInput"]{border:1px solid rgba(70,200,255,.3);border-radius:22px;
-background:rgba(10,18,37,.78);box-shadow:0 10px 36px rgba(0,0,0,.22)}
+[data-testid="stChatMessage"]:has([data-testid="chatAvatarIcon-user"]){
+background:linear-gradient(135deg,rgba(14,54,75,.82),rgba(20,34,59,.84));
+border-color:rgba(58,205,226,.24);margin-left:9%;border-bottom-right-radius:8px}
+[data-testid="stChatMessage"]:has([data-testid="chatAvatarIcon-assistant"]){
+margin-right:5%;border-bottom-left-radius:8px}
+[data-testid="stChatMessage"] [data-testid="stMarkdownContainer"] p{line-height:1.72;font-size:.97rem;color:#e4ecfa}
+[data-testid="stChatMessage"] [data-testid="stMarkdownContainer"] li{line-height:1.65;margin:.25rem 0}
+[data-testid="stChatMessage"] [data-testid="stMarkdownContainer"] strong{color:#fff}
+[data-testid="stChatInput"]{max-width:940px;margin:16px auto 0;border:1px solid rgba(77,205,244,.34);
+border-radius:21px;background:rgba(8,16,34,.94);
+box-shadow:0 14px 42px rgba(0,0,0,.32),0 0 0 4px rgba(56,189,248,.035)}
+[data-testid="stChatInput"] textarea{font-size:1rem;line-height:1.5}
+[data-testid="stChatInput"] button{border-radius:14px}
+[data-testid="stFileUploader"]{border-radius:18px}
+div[data-testid="stSelectbox"] [data-baseweb="select"]>div{min-height:46px}
+@media(max-width:700px){
+ .yb-hero{padding:20px 18px;border-radius:21px}
+ [data-testid="stChatMessage"]{padding:13px 13px;margin:10px 0;max-width:100%}
+ [data-testid="stChatMessage"]:has([data-testid="chatAvatarIcon-user"]){margin-left:4%}
+ [data-testid="stChatMessage"]:has([data-testid="chatAvatarIcon-assistant"]){margin-right:2%}
+ [data-testid="stChatInput"]{margin-top:12px}
+}
 </style>
 """,unsafe_allow_html=True)
 
-st.markdown('<div class="yb-hero"><div style="font-size:11px;letter-spacing:3px;color:#67e8f9;font-weight:700">YOUR PRIVATE AI RESEARCH PARTNER</div><h1 style="margin:.35rem 0">What are we creating today?</h1><div class="yb-muted">Talk naturally. Yobrix researches, organises evidence and helps turn it into a polished ebook.</div></div>',unsafe_allow_html=True)
+st.markdown('<div class="yb-hero"><div class="yb-eyebrow">YOBRIX AI  ·  PRIVATE RESEARCH STUDIO</div><h1>Let’s build something exceptional.</h1><div class="yb-muted">Your research partner for discovering reliable sources, organising evidence and producing carefully crafted ebooks. Just explain what you want in your own words.</div></div>',unsafe_allow_html=True)
 
 if all_projects:
     names={f"{p['name']}  ·  {p['status']}":p["id"] for p in all_projects}
     active=st.session_state.get("yobrix_active_project")
     current_label=next((k for k,v in names.items() if v==active),None)
-    selected_label=st.selectbox("Current project",list(names),index=list(names).index(current_label) if current_label else 0)
+    st.markdown('<div class="yb-section-label">WORKSPACE · ACTIVE PROJECT</div>',unsafe_allow_html=True)
+    selected_label=st.selectbox("Current project",list(names),index=list(names).index(current_label) if current_label else 0,label_visibility="collapsed")
     st.session_state.yobrix_active_project=names[selected_label]
     project=current_project()
     if project:
@@ -481,9 +513,9 @@ if all_projects:
         jobs=db.list_jobs(project["id"],1)
         latest=jobs[0] if jobs else None
         state=latest["status"] if latest else "not started"
-        st.caption(f"Working on **{project['name']}** · {status['sources_count']} sources · {status['findings_count']} evidence notes · research: {state}")
+        st.markdown(f'<div class="yb-project-strip"><div style="font-size:11px;letter-spacing:1.5px;color:#7ddff3;font-weight:800">CURRENT PROJECT</div><div style="font-size:1.06rem;font-weight:700;color:#f3f7ff;margin:4px 0">{project["name"]}</div><div style="font-size:.84rem;color:#a9bad3">{status["sources_count"]} sources&nbsp;&nbsp;·&nbsp;&nbsp;{status["findings_count"]} evidence notes&nbsp;&nbsp;·&nbsp;&nbsp;Research: {state}</div></div>',unsafe_allow_html=True)
 else:
-    st.caption("No active project yet · Start by telling Yobrix what you want to create.")
+    st.markdown('<div class="yb-project-strip"><span style="color:#a9bad3">No active project yet.</span> Tell Yobrix what you want to research and create.</div>',unsafe_allow_html=True)
 
 active_pid=st.session_state.get("yobrix_active_project")
 if st.session_state.get("yobrix_loaded_project") != active_pid:
@@ -498,7 +530,9 @@ if not st.session_state.yobrix_messages:
     st.session_state.yobrix_messages=[{"role":"assistant","content":"Hi, I'm **Yobrix**. 😎 What would you like to research or turn into an ebook? Say **'Start a new project'** and I'll ask you for the details one at a time."}]
 
 for message in st.session_state.yobrix_messages:
-    with st.chat_message(message["role"],avatar="✨" if message["role"]=="assistant" else "🧑"):
+    is_yobrix=message["role"]=="assistant"
+    with st.chat_message(message["role"],avatar="✨" if is_yobrix else "🧑"):
+        st.markdown('<div style="font-size:10px;letter-spacing:1.7px;font-weight:800;color:#78dff2;margin-bottom:7px">YOBRIX AI</div>' if is_yobrix else '<div style="font-size:10px;letter-spacing:1.7px;font-weight:800;color:#7fc9df;margin-bottom:7px">YOU</div>',unsafe_allow_html=True)
         st.markdown(message["content"])
 
 with st.expander("＋ Add screenshots",expanded=False):
