@@ -17,6 +17,7 @@ from visual_workflow import sync_visual_requests, attach_upload_to_request, capt
 from manuscript_ingest import ingest_manuscript
 from diagram_generator import generate_chapter_diagrams
 from book_qa import review_and_revise_book
+from agent_actions import parse_agent_response, apply_agent_actions
 
 st.set_page_config(page_title="Yobrix AI",page_icon="✨",layout="wide")
 
@@ -796,8 +797,27 @@ def handle_chat(user_text):
                     "warmly and collaboratively, but keep factual work rigorous. "
                     "Project context (saved evidence, drafts, sources, visual requests and checkpoints): "
                     + json.dumps(context,ensure_ascii=False,default=str) + "\\nUSER MESSAGE: " + text)
-                answer,_,_=complete_with_fallback(provider_configs,provider,prompt,
+                prompt += (
+                    "\\n\\nRESPONSE CONTRACT: Return one valid JSON object only, with keys \\"reply\\" (natural, conversational text) "
+                    "and \\"actions\\" (an array). Do not wrap the JSON in Markdown fences. "
+                    "If the user explicitly asks to add, rewrite, expand, correct or reorganise existing book content, "
+                    "propose a revise_chapter action containing chapter_number and the COMPLETE revised chapter body. "
+                    "If the user explicitly asks for a new chapter, propose add_chapter with title, objective and complete body. "
+                    "If a missing factual detail needs fresh evidence, propose research_followup with one precise query. "
+                    "If a real interface image is needed, propose request_visual with the exact site, page and visible screen to capture. "
+                    "Allowed action types: revise_chapter, add_chapter, research_followup, request_visual. "
+                    "Use only existing chapter numbers and processed source IDs in citations. Preserve all valid citations. "
+                    "Never invent a citation or claim a screenshot/research action occurred. "
+                    "Do not make changes for ordinary questions or review-only requests; use an empty actions array. "
+                    "If the user's instruction is ambiguous, ask one concise question in reply and use no action. "
+                    "The application validates citations, backs up chapter text before edits, and records all applied actions."
+                )
+                raw_answer,_,_=complete_with_fallback(provider_configs,provider,prompt,
                     model_overrides=model_overrides,allow_fallback=allow_fallback)
+                answer,actions=parse_agent_response(raw_answer)
+                outcomes=apply_agent_actions(db,project,actions) if actions else []
+                if outcomes:
+                    answer += "\\n\\n**Project updates:**\\n" + "\\n".join("- "+item for item in outcomes)
                 answer=capture_chat_visual_requests(db,project["id"],answer)
                 assistant_reply(answer)
             else:
