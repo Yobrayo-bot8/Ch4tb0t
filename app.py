@@ -470,14 +470,14 @@ def handle_chat(user_text):
     # Accept complete natural-language briefs without requiring the old wizard.
     # A full brief is stored verbatim as purpose so assumptions and constraints survive.
     create_intent = bool(re.search(
-        r"^(?:(?:please|kindly)\\s+)?(?:(?:can|could)\\s+you\\s+|help\\s+me\\s+|i\\s+want\\s+to\\s+|i\\s+need\\s+|i['’]d\\s+like\\s+to\\s+|let['’]s\\s+)?(?:create|make|write|develop|prepare|produce|build)\\b",
+        r"^(?:(?:please|kindly)\s+)?(?:(?:can|could)\s+you\s+|help\s+me\s+|i\s+want\s+to\s+|i\s+need\s+|i['’]d\s+like\s+to\s+|let['’]s\s+)?(?:create|make|write|develop|prepare|produce|build)\b",
         low
     ))
     started_intent = bool(re.search(
-        r"^(?:i['’]ve\\s+started|i\\s+have\\s+started)\\s+(?:writing|drafting)\\b", low
+        r"^(?:i['’]ve\s+started|i\s+have\s+started)\s+(?:writing|drafting)\b", low
     )) and current_project() is None
     brief_intent = (create_intent or started_intent) and bool(
-        re.search(r"\\b(ebook|e-book|book|guide|handbook|manual)\\b", low)
+        re.search(r"\b(ebook|e-book|book|guide|handbook|manual)\b", low)
     )
     if brief_intent:
         topic_match = re.search(
