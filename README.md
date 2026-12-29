@@ -29,6 +29,7 @@ The intended interaction is conversational: describe the outcome in your own wor
 - AI-designed outlines with deterministic fallback.
 - Evidence-bounded chapter drafting, whole-book QA and limited revision.
 - Import of author manuscripts in PDF, DOCX, TXT and Markdown formats.
+- Structured natural-language editing actions for adding/revising chapters, requesting screenshots and queuing focused research, with backups and citation validation.
 - Screenshot upload, multimodal analysis when a compatible model is configured, optional numbered callouts and persistent screenshot requests.
 - Automatic instructional flow diagrams generated from ordered steps in chapter drafts.
 - Designed PDF, DOCX, EPUB and Markdown exports.
