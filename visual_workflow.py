@@ -77,8 +77,9 @@ def annotate_screenshot(image_path: str, analysis_text: str, output_path: str) -
     from PIL import Image, ImageDraw, ImageFont
 
     raw = (analysis_text or "").strip()
-    raw = re.sub(r"^\`\`\`(?:json)?\\s*|\\s*\`\`\`$", "", raw, flags=re.I)
-    match = re.search(r"\\{.*\\}", raw, re.S)
+    if raw.startswith("```"):
+        raw = raw.split("\n", 1)[-1].rsplit("```", 1)[0].strip()
+    match = re.search(r"\{.*\}", raw, re.S)
     if not match:
         return False
     try:
