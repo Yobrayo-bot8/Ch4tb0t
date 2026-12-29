@@ -151,7 +151,7 @@ def test_research_plans_adapt_to_swimming_and_hardware_topics():
     kra_plan = build_plan("How to register for a KRA PIN", "Kenyan beginners",
                           "A complete practical guide to registration")
     assert any("iTax portal" in item["question"] for item in kra_plan["questions"])
-    assert any("Kenya Revenue Authority" in item for item in kra_plan["source_types"])
+    assert any("Kenya Revenue Authority" in item for item in kra_plan["source_strategy"])
 
 
 def test_structured_agent_response_applies_a_cited_chapter_revision(tmp_path):
