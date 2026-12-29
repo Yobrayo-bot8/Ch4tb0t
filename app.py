@@ -946,22 +946,78 @@ div[data-testid="stSelectbox"] [data-baseweb="select"]>div{min-height:46px}
 
 st.markdown('<div class="yb-hero"><div class="yb-eyebrow">YOBRIX AI  ·  PRIVATE RESEARCH STUDIO</div><h1>Let’s build something exceptional.</h1><div class="yb-muted">Your research partner for discovering reliable sources, organising evidence and producing carefully crafted ebooks. Just explain what you want in your own words.</div></div>',unsafe_allow_html=True)
 
+# Project switcher: every ebook has its own isolated research and conversation workspace.
+st.markdown('<div class="yb-section-label">WORKSPACE · YOUR EBOOK PROJECTS</div>',unsafe_allow_html=True)
+switch_cols=st.columns([5,1.35],gap="small")
 if all_projects:
     names={f"{p['name']}  ·  {p['status']}":p["id"] for p in all_projects}
     active=st.session_state.get("yobrix_active_project")
     current_label=next((k for k,v in names.items() if v==active),None)
-    st.markdown('<div class="yb-section-label">WORKSPACE · ACTIVE PROJECT</div>',unsafe_allow_html=True)
-    selected_label=st.selectbox("Current project",list(names),index=list(names).index(current_label) if current_label else 0,label_visibility="collapsed")
-    st.session_state.yobrix_active_project=names[selected_label]
-    project=current_project()
-    if project:
-        status=db.status(project["id"])
-        jobs=db.list_jobs(project["id"],1)
-        latest=jobs[0] if jobs else None
-        state=latest["status"] if latest else "not started"
-        st.markdown(f'<div class="yb-project-strip"><div style="font-size:11px;letter-spacing:1.5px;color:#7ddff3;font-weight:800">CURRENT PROJECT</div><div style="font-size:1.06rem;font-weight:700;color:#f3f7ff;margin:4px 0">{project["name"]}</div><div style="font-size:.84rem;color:#a9bad3">{status["sources_count"]} sources&nbsp;&nbsp;·&nbsp;&nbsp;{status["findings_count"]} evidence notes&nbsp;&nbsp;·&nbsp;&nbsp;Research: {state}</div></div>',unsafe_allow_html=True)
+    with switch_cols[0]:
+        selected_label=st.selectbox("Choose an ebook project",list(names),
+            index=list(names).index(current_label) if current_label else 0,
+            label_visibility="collapsed",key="yobrix_project_selector")
+    selected_pid=names[selected_label]
+    if selected_pid != st.session_state.get("yobrix_active_project"):
+        st.session_state.yobrix_active_project=selected_pid
+        st.session_state.yobrix_wizard=None
+        st.rerun()
 else:
-    st.markdown('<div class="yb-project-strip"><span style="color:#a9bad3">No active project yet.</span> Tell Yobrix what you want to research and create.</div>',unsafe_allow_html=True)
+    with switch_cols[0]:
+        st.info("No ebook projects yet. Create your first project to begin.")
+
+with switch_cols[1]:
+    if st.button("＋ New project",use_container_width=True,key="yobrix_new_project_button"):
+        st.session_state.yobrix_show_new_project=True
+
+if st.session_state.get("yobrix_show_new_project",False):
+    with st.container(border=True):
+        st.markdown("**＋ Create a separate ebook project**")
+        st.caption("Each project keeps its own brief, research, sources, chapters, files, activity and chat history.")
+        with st.form("yobrix_create_project_form",clear_on_submit=False):
+            new_title=st.text_input("Ebook title",placeholder="e.g. Practical Guide to Small Business Accounting")
+            new_topic=st.text_input("Research topic",placeholder="What should this ebook investigate?")
+            new_audience=st.text_input("Intended readers",placeholder="e.g. Kenyan beginners, students, professionals")
+            new_purpose=st.text_area("Project brief and desired outcome",placeholder="Describe the scope, country, important questions, depth and what readers should learn.",height=115)
+            create_cols=st.columns(2)
+            submitted=create_cols[0].form_submit_button("Create project and begin",use_container_width=True)
+            cancelled=create_cols[1].form_submit_button("Cancel",use_container_width=True)
+        if cancelled:
+            st.session_state.yobrix_show_new_project=False
+            st.rerun()
+        if submitted:
+            if not new_title.strip() or not new_topic.strip():
+                st.error("Add an ebook title and research topic before creating the project.")
+            else:
+                pid=db.create_project(new_title.strip(),new_topic.strip(),
+                    new_audience.strip() or "General readers",
+                    new_purpose.strip() or "Create a clear, well-researched nonfiction ebook.")
+                st.session_state.yobrix_active_project=pid
+                st.session_state.yobrix_wizard=None
+                st.session_state.yobrix_messages=[]
+                st.session_state.yobrix_loaded_project=None
+                st.session_state.yobrix_exports=[]
+                st.session_state.yobrix_show_new_project=False
+                chat_save("assistant",
+                    f"Welcome to **{new_title.strip()}**. This is a separate project workspace. "
+                    "Its research, sources, chapters, files and conversation will remain separate from your other ebooks.")
+                try:
+                    project=db.project(pid)
+                    job=queue_project_research(project)
+                    chat_save("assistant",f"I've saved your brief and queued its first research run (job #{job}). Your other projects have not been changed.")
+                except Exception as exc:
+                    chat_save("assistant",f"The project is saved, but I couldn't queue its first research run: {exc}")
+                st.rerun()
+
+project=current_project()
+if project:
+    status=db.status(project["id"])
+    jobs=db.list_jobs(project["id"],1)
+    latest=jobs[0] if jobs else None
+    state=latest["status"] if latest else "not started"
+    st.markdown(f'<div class="yb-project-strip"><div style="font-size:11px;letter-spacing:1.5px;color:#7ddff3;font-weight:800">ACTIVE EBOOK PROJECT</div><div style="font-size:1.06rem;font-weight:700;color:#f3f7ff;margin:4px 0">{project["name"]}</div><div style="font-size:.84rem;color:#a9bad3">{status["sources_count"]} sources&nbsp;&nbsp;·&nbsp;&nbsp;{status["findings_count"]} evidence notes&nbsp;&nbsp;·&nbsp;&nbsp;Research: {state}</div></div>',unsafe_allow_html=True)
+else:
+    st.markdown('<div class="yb-project-strip"><span style="color:#a9bad3">No active project yet.</span> Create a new ebook project to begin.</div>',unsafe_allow_html=True)
 
 active_pid=st.session_state.get("yobrix_active_project")
 if st.session_state.get("yobrix_loaded_project") != active_pid:
