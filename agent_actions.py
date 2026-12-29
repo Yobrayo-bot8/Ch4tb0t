@@ -6,6 +6,7 @@ import re
 from typing import Any
 
 from visual_workflow import capture_chat_visual_requests, sync_visual_requests
+from diagram_generator import generate_chapter_diagrams
 
 
 def parse_agent_response(raw: str) -> tuple[str, list[dict[str, Any]]]:
@@ -43,8 +44,8 @@ def _validate_citations(db, project_id: int, body: str) -> tuple[bool, str]:
     invalid = sorted(set(markers) - allowed)
     if invalid:
         return False, "The proposed chapter contains citation markers that are not linked to processed research sources: " + ", ".join("S" + str(value) for value in invalid)
-    if not markers and "RESEARCH GAP:" not in (body or "").upper():
-        return False, "The proposed chapter has no source markers or explicit research-gap labels. I kept the saved draft unchanged."
+    if not markers and "RESEARCH GAP:" not in (body or "").upper() and "USER-PROVIDED" not in (body or "").upper():
+        return False, "The proposed chapter has no source markers or explicit research-gap/user-provided labels. I kept the saved draft unchanged."
     return True, ""
 
 
@@ -123,5 +124,6 @@ def apply_agent_actions(db, project: dict, actions: list[dict[str, Any]]) -> lis
         else:
             outcomes.append(f"An unsupported proposed action ({kind or 'unnamed'}) was ignored.")
     if any("chapter " in item.lower() and ("updated" in item.lower() or "added" in item.lower()) for item in outcomes):
+        generate_chapter_diagrams(db, project_id)
         sync_visual_requests(db, project_id)
     return outcomes
