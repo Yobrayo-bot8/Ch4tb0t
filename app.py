@@ -950,14 +950,15 @@ st.markdown('<div class="yb-hero"><div class="yb-eyebrow">YOBRIX AI  ·  PRIVATE
 st.markdown('<div class="yb-section-label">WORKSPACE · YOUR EBOOK PROJECTS</div>',unsafe_allow_html=True)
 switch_cols=st.columns([5,1.35],gap="small")
 if all_projects:
-    names={f"{p['name']}  ·  {p['status']}":p["id"] for p in all_projects}
+    project_by_id={p["id"]:p for p in all_projects}
+    project_ids=list(project_by_id)
     active=st.session_state.get("yobrix_active_project")
-    current_label=next((k for k,v in names.items() if v==active),None)
+    if st.session_state.get("yobrix_project_selector") not in project_by_id:
+        st.session_state.yobrix_project_selector=active if active in project_by_id else project_ids[0]
     with switch_cols[0]:
-        selected_label=st.selectbox("Choose an ebook project",list(names),
-            index=list(names).index(current_label) if current_label else 0,
+        selected_pid=st.selectbox("Choose an ebook project",project_ids,
+            format_func=lambda pid: f"{project_by_id[pid]['name']}  ·  {project_by_id[pid]['status']}",
             label_visibility="collapsed",key="yobrix_project_selector")
-    selected_pid=names[selected_label]
     if selected_pid != st.session_state.get("yobrix_active_project"):
         st.session_state.yobrix_active_project=selected_pid
         st.session_state.yobrix_wizard=None
@@ -993,6 +994,7 @@ if st.session_state.get("yobrix_show_new_project",False):
                     new_audience.strip() or "General readers",
                     new_purpose.strip() or "Create a clear, well-researched nonfiction ebook.")
                 st.session_state.yobrix_active_project=pid
+                st.session_state.yobrix_project_selector=pid
                 st.session_state.yobrix_wizard=None
                 st.session_state.yobrix_messages=[]
                 st.session_state.yobrix_loaded_project=None
