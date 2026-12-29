@@ -19,7 +19,7 @@ BASE_URLS = {
 }
 DEFAULT_TASK_ROUTES = {
     "visual_analysis": [
-        "nvidia/nemotron-3.5-super-vl:free",
+        "nvidia/nemotron-3.5-super-vl",
         "google/gemma-4-31b-it:free",
     ],
 }
