@@ -179,7 +179,7 @@ def test_agent_rejects_unknown_citations_without_changing_chapter(tmp_path):
                (pid, 1, "Preparation", "Explain preparation", "Original saved chapter."))
     outcomes = apply_agent_actions(db, db.project(pid), [{
         "type": "revise_chapter", "chapter_number": 1,
-        "body": "This new chapter contains an invented source marker and must be rejected [S999]."
+        "body": "This new chapter contains an invented source marker and must be rejected. It adds several explanatory sentences so the citation validator reaches the unknown source check [S999]."
     }])
     chapter = db.row("SELECT body FROM chapters WHERE project_id=? AND number=1", (pid,))
     assert "not linked to processed research sources" in outcomes[0]
