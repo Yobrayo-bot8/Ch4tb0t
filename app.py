@@ -283,7 +283,7 @@ with st.sidebar.expander("⚙️ Private Settings",expanded=False):
         "chapter_drafting":"Book and chapter drafting",
         "quality_review":"Independent quality review",
         "fast_classification":"Fast classification and tagging",
-        "visual_analysis":"Visual analysis (not yet connected to image uploads)",
+        "visual_analysis":"Screenshot understanding and visual callout analysis",
     }
     task_routes={}
     for task,label in task_labels.items():
@@ -297,7 +297,7 @@ with st.sidebar.expander("⚙️ Private Settings",expanded=False):
         save_task_routes(task_routes)
         _saved_ai_settings["_task_routes"]=dict(task_routes)
         st.success("Task assignments saved privately on this server.")
-    st.caption("Visual model IDs are recorded for the planned vision integration, but screenshot image transmission is not implemented yet.")
+    st.caption("The visual-analysis route is used when screenshots are uploaded. Models that accept image inputs are required; unavailable models are skipped and the original image is still saved.")
     allow_fallback=st.checkbox("Automatically try another configured provider if this one fails",value=False)
     if st.button("Test AI connection"):
         from ai_providers import complete_with_fallback,AIUnavailable
