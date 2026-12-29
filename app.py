@@ -715,9 +715,27 @@ def handle_chat(user_text):
                 return
             generate_chapter_diagrams(db,project["id"])
             sync_visual_requests(db,project["id"])
+            structural=verify(db,project["id"])
+            analysis=analyze(db,project["id"])
+            db.save_checkpoint(project["id"],"pre_export_quality_check",
+                "Structural citation checks and finding-conflict triage were run before PDF export.",
+                {"structural":structural,"analysis":{"finding_count":analysis.get("finding_count"),
+                 "review_flags":analysis.get("review_flags",[])}})
             paths=publish(db,project["id"],["pdf"])
             st.session_state.yobrix_exports=paths
-            assistant_reply("Your PDF has been compiled. Use the download link just below the conversation. This is a research-based draft: check current facts, citations and visual permissions before sharing or publishing.")
+            warnings=list(structural.get("issues",[]))
+            conflict_flags=analysis.get("review_flags",[])
+            summary=("Structural checks passed." if not warnings else
+                     "Structural checks flagged "+str(len(warnings))+" issue(s).")
+            if conflict_flags:
+                summary+=" The evidence analyzer also flagged "+str(len(conflict_flags))+" possible conflict(s) for manual review."
+            warning_text="\\n\\n**Pre-export checks:**\\n"+ "\\n".join("- "+str(item) for item in warnings[:8]) if warnings else ""
+            assistant_reply(
+                "Your PDF has been compiled. Use the download link just below the conversation. "
+                + summary + warning_text
+                + "\\n\\nThis is an evidence-based learning draft, not a guarantee that every time-sensitive fact is current. "
+                "Check the original linked sources and any remaining visual placeholders before sharing or publishing."
+            )
         except Exception as exc: assistant_reply(f"I couldn't compile the PDF: {exc}")
         return
 
