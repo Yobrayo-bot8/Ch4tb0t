@@ -197,3 +197,19 @@ def test_agent_can_queue_targeted_followup_research(tmp_path):
     assert "Queued a focused research pass" in outcomes[0]
     assert job["status"] == "queued"
     assert "KRA official PIN" in job["payload_json"]
+
+
+def test_unrelated_screenshot_does_not_complete_a_different_visual_request(tmp_path):
+    from PIL import Image
+
+    db = _database(tmp_path)
+    pid = db.create_project("KRA guide", "KRA PIN", "Beginners", "Teach registration")
+    db.execute("INSERT INTO chapters(project_id,number,title,objective,body) VALUES(?,?,?,?,?)",
+               (pid, 1, "Apply for a PIN", "Explain the application",
+                "[VISUAL: Screenshot of the KRA iTax PIN registration application page]"))
+    tasks = sync_visual_requests(db, pid)
+    image_path = tmp_path / "unrelated.png"
+    Image.new("RGB", (400, 300), "white").save(image_path)
+    attach_upload_to_request(db, pid, "unrelated.png", str(image_path), "Screenshot of a weather app")
+    task = db.row("SELECT status FROM tasks WHERE id=?", (tasks[0]["id"],))
+    assert task["status"] == "pending"
