@@ -225,10 +225,9 @@ def render_annotations(source: bytes, actions: list[dict]) -> bytes:
     base.load()
     original_size = base.size
     scale = 3
-    canvas = base.convert("RGBA").resize((base.width * scale, base.height * scale), Image.Resampling.LANCZOS)
-    overlay = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
+    W, H = base.width * scale, base.height * scale
+    overlay = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     draw = ImageDraw.Draw(overlay, "RGBA")
-    W, H = canvas.size
     for index, action in enumerate(actions):
         kind = action["type"]
         color = action["color"]
@@ -276,9 +275,10 @@ def render_annotations(source: bytes, actions: list[dict]) -> bytes:
                 font = _font(max(16, int(min(W,H) * 0.018)))
                 draw.text((lx, ly), label, fill=(255,255,255,255), font=font,
                           stroke_width=max(2, stroke//4), stroke_fill=rgba)
-    composed = Image.alpha_composite(canvas, overlay).convert("RGB")
-    # Downsample only the annotation composite back to the exact original pixel dimensions.
-    composed = composed.resize(original_size, Image.Resampling.LANCZOS)
+    # Downsample only the transparent annotation layer. The untouched source pixels are
+    # never resampled, which preserves the original screenshot's decoded pixel data.
+    overlay = overlay.resize(original_size, Image.Resampling.LANCZOS)
+    composed = Image.alpha_composite(base.convert("RGBA"), overlay).convert("RGB")
     output = io.BytesIO()
     composed.save(output, format="PNG", optimize=True)
     return output.getvalue()
