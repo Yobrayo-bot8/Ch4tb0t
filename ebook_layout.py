@@ -127,7 +127,7 @@ def build_pdf(dest, project, chapters, sources, visuals):
     story += [toc,PageBreak(),Paragraph("How to use this book",s["YH2"]),
         Paragraph("Read the chapters in order for a guided introduction, or use the contents to revisit a topic. "
         "Examples and checklists are learning aids. Check original sources whenever rules or facts may have changed.",s["YBody"]),
-        Paragraph("Evidence note: markers such as [S12] identify items in the source register at the end of this book.",s["YCallout"]),PageBreak()]
+        Paragraph("Evidence note: markers such as [S12] identify items in the source register at the end of this book.",s["YCallout"])]
 
     for chapter in chapters:
         story += [Paragraph("CHAPTER %02d"%int(chapter["number"]),s["YNote"]),
