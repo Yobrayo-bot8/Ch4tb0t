@@ -69,7 +69,7 @@ def draft_all_chapters_with_ai(db:ResearchDB,pid:int,provider:str,api_key:str=""
     if not chapters: raise ValueError("Create the chapter outline before drafting.")
     completed=[]
     for chapter in chapters:
-        if chapter["body"] and chapter["status"]=="ai_draft_needs_review":
+        if chapter["body"] and chapter["status"] in {"ai_draft_needs_review", "ai_revised_needs_review", "user_draft_needs_review"}:
             completed.append({"chapter":chapter["number"],"title":chapter["title"],"characters":len(chapter["body"]),"resumed":True})
             continue
         text=draft_chapter_with_ai(db,pid,chapter["id"],provider,api_key,model,provider_configs,allow_fallback,task_routes)
