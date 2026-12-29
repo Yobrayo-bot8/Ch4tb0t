@@ -140,7 +140,8 @@ def _result_payload(counts, report, steps, known_urls, reused_existing, **extra)
 def run_autonomous_research(db, project_id: int, provider_configs: dict,
                             preferred_provider: str = "openrouter",
                             task_routes: dict | None = None,
-                            max_steps: int = 10, max_sources: int = 24) -> dict:
+                            max_steps: int = 10, max_sources: int = 24,
+                            research_request: str = "") -> dict:
     """Run a resumable bounded tool-using research loop for one project."""
     project = db.project(project_id)
     brief = "\n".join([
@@ -148,6 +149,7 @@ def run_autonomous_research(db, project_id: int, provider_configs: dict,
         "Intended ebook/project name: " + str(project.get("name", "")),
         "Audience: " + str(project.get("audience", "") or "General readers"),
         "Purpose: " + str(project.get("purpose", "") or "Practical, accurate nonfiction guide"),
+        "Current research request: " + str(research_request or "Continue the project research plan."),
     ])
     existing = db.rows("SELECT url,title,status,summary FROM sources WHERE project_id=? ORDER BY id DESC LIMIT 40", (project_id,))
     evidence = db.rows("SELECT s.id AS source_id,s.title,s.url,s.excerpt,s.published_at FROM sources s WHERE s.project_id=? AND s.status='processed' ORDER BY s.id DESC LIMIT 18", (project_id,))
