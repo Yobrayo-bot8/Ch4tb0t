@@ -44,7 +44,8 @@ def _run(db_path):
                         db, job["project_id"], provider_configs,
                         preferred_provider=preferred, task_routes=task_routes,
                         max_steps=payload.get("agent_steps", 10),
-                        max_sources=payload.get("max_sources", 24))
+                        max_sources=payload.get("max_sources", 24),
+                        research_request=payload.get("query", ""))
                 else:
                     result = research_project(
                         db, job["project_id"], payload.get("query", ""),
