@@ -133,3 +133,17 @@ def test_high_confidence_vision_boxes_create_numbered_screenshot_callouts(tmp_pa
     assert annotate_screenshot(str(original), analysis, str(annotated))
     assert annotated.is_file()
     assert annotated.stat().st_size > original.stat().st_size
+
+
+def test_research_plans_adapt_to_swimming_and_hardware_topics():
+    from research_plan import build_plan
+    from writer import classify_niche
+
+    assert classify_niche("How to swim safely") == "education"
+    swim_plan = build_plan("How to swim", "Complete beginners", "Learn basic swimming")
+    assert any("water-safety" in item["question"] or "water safety" in item["question"]
+               for item in swim_plan["questions"])
+    assert classify_niche("How to make a television") == "technology"
+    build_plan_result = build_plan("How to make a television", "Curious beginners",
+                                   "Understand the components and manufacturing process")
+    assert any("safety hazards" in item["question"] for item in build_plan_result["questions"])
