@@ -163,6 +163,7 @@ with left:
     uploaded = st.file_uploader("＋ Add screenshot", type=["png", "jpg", "jpeg", "webp"], accept_multiple_files=False,
         help="Add one screenshot at a time. PNG, JPG and WEBP are supported.")
     if uploaded:
+        st.warning("Before sending, hide passwords, PINs, identity numbers and other private details. The screenshot is sent to the selected AI provider for visual analysis.")
         try:
             from io import BytesIO
             with Image.open(BytesIO(uploaded.getvalue())) as im:
