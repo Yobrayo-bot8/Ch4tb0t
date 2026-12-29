@@ -97,7 +97,10 @@ def _run_role(role: str, task: str, bundle: dict[str, Any], configs: dict,
             "details, contradictory evidence, missing practical steps, and coverage gaps. For every issue, "
             "name relevant source/finding IDs where available and recommend a precise follow-up research "
             "question. Do not assume the synthesis model is correct. Return a prioritised issue list and "
-            "a concise readiness assessment.\n\n" + json.dumps(bundle, ensure_ascii=False)
+            "a concise readiness assessment. End with a section headed exactly FOLLOW-UP RESEARCH QUERIES: "
+            "containing up to five short, specific search queries, one per bullet, aimed at resolving "
+            "the highest-priority evidence gaps. If no further research is needed, write None.\n\n"
+            + json.dumps(bundle, ensure_ascii=False)
         )
     result, provider, model = complete_for_task(
         task, configs, prompt, preferred_provider=preferred,
