@@ -4,6 +4,8 @@ from database import ResearchDB
 from diagram_generator import generate_chapter_diagrams
 from ebook_layout import build_pdf
 from manuscript_ingest import ingest_manuscript
+from writer import create_adaptive_outline
+from visual_workflow import annotate_screenshot
 from research_gate import assess
 from visual_workflow import attach_upload_to_request, sync_visual_requests
 
@@ -106,3 +108,28 @@ def test_pdf_layout_renders_structured_ebook(tmp_path):
     assert destination.is_file()
     assert destination.stat().st_size > 5000
     assert destination.read_bytes().startswith(b"%PDF")
+
+
+def test_adaptive_outline_has_a_deterministic_fallback(tmp_path, monkeypatch):
+    db = _database(tmp_path)
+    pid = db.create_project("Swimming guide", "How to swim", "Complete beginners",
+                            "Teach water confidence and basic swimming safely")
+    monkeypatch.setenv("AI_CONFIG_PATH", str(tmp_path / "missing-provider-settings.json"))
+    outline = create_adaptive_outline(db, pid)
+    assert len(outline) >= 5
+    assert all(item["title"] and item["objective"] for item in outline)
+
+
+def test_high_confidence_vision_boxes_create_numbered_screenshot_callouts(tmp_path):
+    from PIL import Image
+
+    original = tmp_path / "screen.png"
+    annotated = tmp_path / "screen-annotated.png"
+    Image.new("RGB", (900, 700), "white").save(original)
+    analysis = (
+        '{"summary":"Registration page","elements":['
+        '{"label":"Continue button","box":[0.65,0.72,0.2,0.08],"confidence":0.94}]}'
+    )
+    assert annotate_screenshot(str(original), analysis, str(annotated))
+    assert annotated.is_file()
+    assert annotated.stat().st_size > original.stat().st_size
