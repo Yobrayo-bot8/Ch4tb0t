@@ -40,7 +40,7 @@ Use box for circles, rectangles, highlights and brackets. A box is [left, top, w
 For a number action, use points[0] as its centre and set number. Style may be circled, plain, bracketed (parentheses) or square-bracketed.
 For brackets, box must enclose the full grouped region and side says left or right.
 Use no more than 18 actions. Match the user's requested order. Use red (#E51B23) by default,
-unless the user specifies another colour. Use clear, thick, polished tutorial marks.
+unless the user specifies another colour. Use clear, thick, polished tutorial marks. Match the supplied visual examples: vivid red arrows with broad triangular heads; large, slightly irregular hand-sketched circles/ovals; long red curly braces spanning a complete group; and step numbers that may be circled, parenthesized or plain according to the prompt. Keep the same red visual language across a screenshot unless the user requests otherwise.
 Handdrawn circles should look naturally hand-sketched, not geometrically perfect; keep them
 legible. Curly braces should visibly group the whole requested section. Arrowheads must point
 precisely to the intended control/region. Do not place labels unless the user asked for them.
