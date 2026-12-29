@@ -1073,13 +1073,17 @@ chat_value=st.chat_input("Message Yobrix…",accept_file="multiple",
 if chat_value:
     prompt=(chat_value.text or "").strip()
     attached=list(chat_value.files or [])
+    had_project=current_project() is not None
     if prompt:
         chat_save("user",prompt)
-    if attached:
-        upload_result=save_chat_uploads(attached,prompt or "User-provided screenshot")
-        assistant_reply(upload_result)
-    if prompt:
+    # If a combined first message creates a project, create it before filing its uploads.
+    if prompt and attached and not had_project:
         handle_chat(prompt)
-    elif attached:
-        assistant_reply("I've attached those images to the active project. Tell me what you want me to inspect or use them for.")
+    if attached:
+        upload_result=save_chat_uploads(attached,prompt or "User-provided screenshot or manuscript")
+        assistant_reply(upload_result)
+    if prompt and (had_project or not attached):
+        handle_chat(prompt)
+    elif attached and not prompt:
+        assistant_reply("I've attached those files to the active project. Tell me what you want me to inspect, compare or add to the ebook.")
     st.rerun()
