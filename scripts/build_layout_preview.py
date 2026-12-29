@@ -2,6 +2,9 @@
 from __future__ import annotations
 
 from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from database import ResearchDB
 from diagram_generator import generate_chapter_diagrams
