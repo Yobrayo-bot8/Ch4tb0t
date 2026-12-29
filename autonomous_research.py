@@ -57,6 +57,40 @@ def _tool_search_web(args):
     from web_search import search_web
     return search_web(str(args.get("query", "")), min(max(int(args.get("limit", 8)), 1), 12))
 
+def _tool_search_google(args, provider_configs):
+    """Use Google's hosted search grounding, avoiding direct outbound search-engine access."""
+    cfg = provider_configs.get("gemini") or {}
+    key = str(cfg.get("api_key", "")).strip()
+    model = str(cfg.get("model", "")).strip() or "gemini-3.5-flash-lite"
+    if not key:
+        raise RuntimeError("Google Search grounding needs the configured Gemini API key.")
+    from google import genai
+    from google.genai import types
+    client = genai.Client(api_key=key)
+    response = client.models.generate_content(
+        model=model,
+        contents=("Find public web sources for this research query. Return a concise answer and use Google Search. Query: "
+                  + str(args.get("query", ""))),
+        config=types.GenerateContentConfig(
+            tools=[types.Tool(google_search=types.GoogleSearch())],
+            temperature=0.1,
+        ),
+    )
+    found = []
+    candidates = getattr(response, "candidates", None) or []
+    metadata = getattr(candidates[0], "grounding_metadata", None) if candidates else None
+    chunks = getattr(metadata, "grounding_chunks", None) or []
+    for chunk in chunks[:min(max(int(args.get("limit", 8)), 1), 12)]:
+        web = getattr(chunk, "web", None)
+        uri = getattr(web, "uri", None) if web else None
+        title = getattr(web, "title", "") if web else ""
+        if uri:
+            found.append({"url": uri, "title": title or uri, "snippet": "",
+                          "source_type": "web"})
+    if not found:
+        raise RuntimeError("Gemini returned no Google Search grounding source links.")
+    return found
+
 def _tool_search_academic(args):
     from academic_research import search_academic
     return search_academic(str(args.get("query", "")), min(max(int(args.get("limit", 6)), 1), 10))
