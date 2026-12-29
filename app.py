@@ -63,7 +63,7 @@ if not st.session_state.get("authenticated", False):
 
 
 def settings_path() -> Path:
-    return Path(os.getenv("AI_CONFIG_PATH", str(Path.home() / ".config" / "yobrix_ai" / "providers.json")))
+    return Path(os.getenv("AI_CONFIG_PATH", str(Path.home() / ".config" / "ebook_studio" / "providers.json")))
 
 
 def load_settings() -> dict:
