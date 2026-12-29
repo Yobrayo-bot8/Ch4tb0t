@@ -106,6 +106,33 @@ def _run_role(role: str, task: str, bundle: dict[str, Any], configs: dict,
     return {"role": role, "provider": provider, "model": model, "output": result}
 
 
+def _run_adjudicator(bundle: dict[str, Any], synthesis: str, review: str,
+                     configs: dict, routes: dict, preferred: str) -> dict[str, str]:
+    """A third specialist compares the parallel outputs against their common evidence."""
+    prompt = (
+        "You are the cross-model adjudicator in YOBRIX's collaborative research team. "
+        "Two independent specialists received the same evidence bundle. Compare their conclusions, "
+        "identify where they agree, where they disagree, and which conclusions are actually supported "
+        "by the source records. Do not resolve factual disputes by majority vote. The original source "
+        "evidence is authoritative. Create one integrated research memo for the instructional designer: "
+        "verified candidate findings with source IDs, unresolved disagreements, evidence quality and date "
+        "risks, learner-journey coverage, missing steps and next actions. Finish with a section headed "
+        "exactly 'FOLLOW-UP RESEARCH QUERIES:' containing up to five specific search queries, one per bullet. "
+        "Never invent a source or imply that a claim has been verified beyond the supplied records.\n\n"
+        "SHARED SOURCE BUNDLE:\n" + json.dumps(bundle, ensure_ascii=False, default=str) +
+        "\n\nSPECIALIST A — EVIDENCE SYNTHESIS:\n" + synthesis[:10000] +
+        "\n\nSPECIALIST B — INDEPENDENT CRITIQUE:\n" + review[:10000]
+    )
+    output, provider, model = complete_for_task(
+        "chapter_drafting", configs, prompt, preferred_provider=preferred,
+        model_overrides={name: str(cfg.get("model", "")) for name, cfg in configs.items()},
+        task_routes=routes,
+        system="You are YOBRIX's cross-model evidence adjudicator. Compare reasoning, cite supplied source IDs and never invent facts.",
+        allow_fallback=True,
+    )
+    return {"role": "cross_model_adjudication", "provider": provider, "model": model, "output": output}
+
+
 def collaborate_after_research(db: ResearchDB, project_id: int) -> dict[str, Any]:
     """Run two independent, bounded model roles against one shared evidence snapshot."""
     configs = _load_configs()
@@ -151,10 +178,28 @@ def collaborate_after_research(db: ResearchDB, project_id: int) -> dict[str, Any
                 errors.append({"role": role, "error": str(exc)[:1200]})
                 db.log(project_id, f"Model role failed: {role}: {exc}", "warning")
 
+    synthesis = next((item for item in results if item["role"] == "evidence_synthesis"), None)
+    critique = next((item for item in results if item["role"] == "independent_quality_review"), None)
+    if synthesis and critique:
+        try:
+            adjudicated = _run_adjudicator(bundle, synthesis["output"], critique["output"], configs, routes, preferred)
+            results.append(adjudicated)
+            db.save_checkpoint(project_id, "model_collaboration_adjudication",
+                               f"Cross-model adjudication completed using {adjudicated['provider']} · {adjudicated['model']}",
+                               {"provider": adjudicated["provider"], "model": adjudicated["model"],
+                                "output": adjudicated["output"]})
+            db.log(project_id, f"Cross-model adjudication completed: synthesis and independent critique were compared by {adjudicated['provider']} · {adjudicated['model']}.")
+        except Exception as exc:
+            errors.append({"role": "cross_model_adjudication", "error": str(exc)[:1200]})
+            db.log(project_id, f"Cross-model adjudication failed: {exc}", "warning")
+
     status = "completed" if results and not errors else ("partial" if results else "failed")
     followups = []
+    preferred_followup_role = "cross_model_adjudication" if any(
+        item["role"] == "cross_model_adjudication" for item in results
+    ) else "independent_quality_review"
     for item in results:
-        if item["role"] != "independent_quality_review":
+        if item["role"] != preferred_followup_role:
             continue
         match = __import__("re").search(
             r"FOLLOW[- ]UP RESEARCH QUERIES\s*:?\s*(.*?)(?:\n[A-Z][A-Z /_-]{3,}:|\Z)",
