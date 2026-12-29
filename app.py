@@ -1005,6 +1005,21 @@ if project_for_activity:
                     for item in visual_tasks:
                         st.markdown("**"+item["title"]+"**")
                         st.caption(item.get("notes",""))
+            qa_checkpoints=[item for item in checkpoints if item.get("stage")=="book_quality_result"]
+            if qa_checkpoints:
+                with st.expander("📝 Whole-book editorial review", expanded=False):
+                    try:
+                        qa_data=json.loads(qa_checkpoints[0].get("data_json") or "{}")
+                    except Exception:
+                        qa_data={}
+                    st.markdown("**Readiness:** "+str(qa_data.get("overall_readiness","Not stated")))
+                    st.caption("Reviewer: "+str(qa_data.get("reviewer","Not recorded")))
+                    for gap in qa_data.get("global_gaps",[])[:12]:
+                        st.markdown("- "+str(gap))
+                    for issue in qa_data.get("citation_problems",[])[:12]:
+                        st.warning(str(issue))
+                    for revision in qa_data.get("revised_chapters",[]):
+                        st.caption(f"Chapter {revision.get('chapter_number')} revised once · {revision.get('provider')} · {revision.get('model')}")
             if specialist:
                 with st.expander("🧠 Specialist model findings", expanded=False):
                     for item in reversed(specialist):
