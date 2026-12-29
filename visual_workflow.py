@@ -16,7 +16,7 @@ def sync_visual_requests(db, project_id: int) -> list[dict]:
         (project_id,),
     )
     visuals = db.rows("SELECT caption,file_path FROM visual_evidence WHERE project_id=?", (project_id,))
-    known = {(str(item.get("title", "")), str(item.get("notes", ""))) for item in existing}
+    known_titles = {str(item.get("title", "")) for item in existing}
     for chapter in chapters:
         for description in re.findall(r"\[VISUAL:\s*(.*?)\]", chapter.get("body") or "", re.I | re.S):
             description = re.sub(r"\s+", " ", description).strip()
@@ -40,9 +40,9 @@ def sync_visual_requests(db, project_id: int) -> list[dict]:
                 "screen with personal details hidden, and upload the image in this project. "
                 "If the visual is conceptual, YOBRIX can prepare an illustrative diagram instead."
             )
-            if (title, notes) not in known:
+            if title not in known_titles:
                 db.add_task(project_id, title, notes)
-                known.add((title, notes))
+                known_titles.add(title)
                 db.log(project_id, f"Visual request created for chapter {chapter['number']}: {description}")
     return db.rows("SELECT * FROM tasks WHERE project_id=? AND (status='pending' OR title LIKE 'Visual needed:%') ORDER BY id", (project_id,))
 
@@ -145,8 +145,8 @@ def capture_chat_visual_requests(db, project_id: int, response: str) -> str:
             "hide personal information, then upload the screenshot in this conversation."
         )
         exists = db.row(
-            "SELECT id FROM tasks WHERE project_id=? AND title=? AND notes=?",
-            (project_id, title, notes),
+            "SELECT id FROM tasks WHERE project_id=? AND title=? AND status='pending'",
+            (project_id, title),
         )
         if not exists:
             db.add_task(project_id, title, notes)
