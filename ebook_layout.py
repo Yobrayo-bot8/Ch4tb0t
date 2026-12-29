@@ -1,4 +1,4 @@
-"""Designed PDF publishing layer for Yobrix ebooks."""
+"""Designed PDF publishing layer for company ebooks."""
 from pathlib import Path
 from datetime import datetime, timezone
 from html import escape
@@ -42,7 +42,7 @@ def build_pdf(dest, project, chapters, sources, visuals):
     class BookDoc(BaseDocTemplate):
         def __init__(self,filename):
             super().__init__(filename,pagesize=A4,leftMargin=22*mm,rightMargin=20*mm,
-                topMargin=21*mm,bottomMargin=20*mm,title=project["name"],author="YOBRIX AI")
+                topMargin=21*mm,bottomMargin=20*mm,title=project["name"],author="YB TECH COMPANY")
             self._outline_chapter_started=False
             frame=Frame(self.leftMargin,self.bottomMargin,self.width,self.height,id="main",
                 leftPadding=0,rightPadding=0,topPadding=0,bottomPadding=0)
@@ -60,7 +60,7 @@ def build_pdf(dest, project, chapters, sources, visuals):
                 canvas.drawString(22*mm,A4[1]-11*mm,project["name"][:75])
                 canvas.line(22*mm,14*mm,A4[0]-20*mm,14*mm)
                 canvas.setFont("Helvetica",8)
-                canvas.drawString(22*mm,9*mm,"YOBRIX AI  ·  RESEARCH & LEARNING EDITION")
+                canvas.drawString(22*mm,9*mm,"YB TECH COMPANY  ·  RESEARCH & LEARNING EDITION")
                 canvas.drawRightString(A4[0]-20*mm,9*mm,str(doc.page))
             canvas.restoreState()
         def afterFlowable(self,flowable):
@@ -117,7 +117,7 @@ def build_pdf(dest, project, chapters, sources, visuals):
         ("INNERGRID",(0,0),(-1,-1),.35,colors.HexColor("#D6E6EE")),("VALIGN",(0,0),(-1,-1),"TOP"),
         ("LEFTPADDING",(0,0),(-1,-1),9),("RIGHTPADDING",(0,0),(-1,-1),9),
         ("TOPPADDING",(0,0),(-1,-1),8),("BOTTOMPADDING",(0,0),(-1,-1),8)]))
-    story += [table,Spacer(1,24*mm),Paragraph("Created with YOBRIX AI",s["YNote"]),PageBreak()]
+    story += [table,Spacer(1,24*mm),Paragraph("Published by YB TECH COMPANY",s["YNote"]),PageBreak()]
     story += [Paragraph("Contents",s["YTOC"])]
     toc=TableOfContents()
     toc.levelStyles=[ParagraphStyle(name="YTOC0",fontName="Helvetica-Bold",fontSize=10,
