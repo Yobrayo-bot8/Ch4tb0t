@@ -114,6 +114,37 @@ def build_pdf(dest, project, chapters, sources, visuals):
                 items=[ListItem(Paragraph(inline(x[2:].strip()),s["YBody"]),bulletColor=teal)
                     for x in block.splitlines() if x.startswith(("- ","* "))]
                 story.append(ListFlowable(items,bulletType="bullet",leftIndent=16,bulletFontSize=6,spaceAfter=8))
+            elif re.match(r"^\\d+[.)]\\s+",block):
+                items=[]
+                for line in block.splitlines():
+                    match=re.match(r"^\\d+[.)]\\s+(.*)$",line.strip())
+                    if match:
+                        items.append(ListItem(Paragraph(inline(match.group(1)),s["YBody"])))
+                if items:
+                    story.append(ListFlowable(items,bulletType="1",leftIndent=20,bulletFontSize=8,spaceAfter=9))
+            elif block.lstrip().startswith("|") and "\\n" in block:
+                raw_rows=[]
+                for line in block.splitlines():
+                    if not line.strip().startswith("|"):
+                        continue
+                    cells=[cell.strip() for cell in line.strip().strip("|").split("|")]
+                    if cells and all(re.fullmatch(r":?-{3,}:?",cell.replace(" ","")) for cell in cells):
+                        continue
+                    raw_rows.append(cells)
+                if raw_rows:
+                    width=max(len(row) for row in raw_rows)
+                    data=[]
+                    for row_index,row in enumerate(raw_rows):
+                        row=row+[""]*(width-len(row))
+                        data.append([Paragraph(inline(cell),s["YNote"] if row_index==0 else s["YBody"]) for cell in row])
+                    col_width=150*mm/max(width,1)
+                    table=Table(data,colWidths=[col_width]*width,repeatRows=1,hAlign="LEFT")
+                    table.setStyle(TableStyle([
+                        ("BACKGROUND",(0,0),(-1,0),pale),("GRID",(0,0),(-1,-1),.35,colors.HexColor("#D6E6EE")),
+                        ("VALIGN",(0,0),(-1,-1),"TOP"),("LEFTPADDING",(0,0),(-1,-1),6),
+                        ("RIGHTPADDING",(0,0),(-1,-1),6),("TOPPADDING",(0,0),(-1,-1),5),
+                        ("BOTTOMPADDING",(0,0),(-1,-1),5)]))
+                    story.append(table)
             elif block.lower().startswith("[visual:"):
                 description=re.sub(r"^\[visual:\s*|\]$", "", block, flags=re.I).strip()
                 target_words=set(re.findall(r"[a-z0-9]{3,}",description.lower()))
