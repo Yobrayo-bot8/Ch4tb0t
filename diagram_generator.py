@@ -27,9 +27,12 @@ def _render(path: Path, title: str, steps: list[str]) -> None:
     height = top + len(steps) * (box_height + gap) + 100
     image = Image.new("RGB", (width, height), "#101a2b")
     draw = ImageDraw.Draw(image)
-    title_font = ImageFont.load_default(size=42)
-    body_font = ImageFont.load_default(size=31)
-    small_font = ImageFont.load_default(size=24)
+    try:
+        title_font = ImageFont.load_default(size=42)
+        body_font = ImageFont.load_default(size=31)
+        small_font = ImageFont.load_default(size=24)
+    except TypeError:
+        title_font = body_font = small_font = ImageFont.load_default()
     draw.rounded_rectangle((55, 45, width - 55, 150), radius=26, fill="#1d304b", outline="#d6bd83", width=3)
     draw.text((90, 78), title[:65], fill="#f4e7c7", font=title_font)
     for index, step in enumerate(steps):
