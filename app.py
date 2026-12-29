@@ -587,8 +587,10 @@ def handle_chat(user_text):
         assistant_reply("Let's create a project first. Tell me **'Start a new project'** and I'll guide you through the details.")
         return
 
-    if project and any(x in low for x in ["status","progress","how far","what have you done","update me",
-        "running task","current task","what are you doing","what is happening","what's happening","where are we","how is it going"]):
+    if project and re.match(
+        r"^(?:status|progress|how far|what have you done|update me|running task|current task|what are you doing|what is happening|what's happening|where are we|how is it going)\\b",
+        low
+    ):
         status=db.status(project["id"])
         jobs=db.list_jobs(project["id"],5)
         latest=jobs[0] if jobs else None
@@ -639,7 +641,10 @@ def handle_chat(user_text):
             assistant_reply(f"Manuscript review stopped: {exc}. Your existing draft remains saved.")
         return
 
-    if project and any(x in low for x in ["i reviewed","i have reviewed","sources are reviewed","reviewed the sources"]):
+    if project and re.match(
+        r"^(?:i have reviewed the sources|i reviewed the sources|sources are reviewed|reviewed the sources)\\b",
+        low
+    ):
         try:
             plan=project_plan(project); report=assess(db,project["id"],plan)
             if not report.get("candidate_ready"):
