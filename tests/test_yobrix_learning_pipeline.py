@@ -2,6 +2,7 @@ from pathlib import Path
 
 from database import ResearchDB
 from diagram_generator import generate_chapter_diagrams
+from agent_actions import parse_agent_response, apply_agent_actions
 from ebook_layout import build_pdf
 from manuscript_ingest import ingest_manuscript
 from writer import create_adaptive_outline
@@ -147,3 +148,52 @@ def test_research_plans_adapt_to_swimming_and_hardware_topics():
     build_plan_result = build_plan("How to make a television", "Curious beginners",
                                    "Understand the components and manufacturing process")
     assert any("safety hazards" in item["question"] for item in build_plan_result["questions"])
+
+
+def test_structured_agent_response_applies_a_cited_chapter_revision(tmp_path):
+    db = _database(tmp_path)
+    pid = db.create_project("Edit guide", "A practical topic", "Beginners", "Teach the workflow")
+    source_id = db.add_source(pid, "Official source", "https://example.org/official", "official")
+    db.execute("UPDATE sources SET status='processed' WHERE id=?", (source_id,))
+    db.execute("INSERT INTO chapters(project_id,number,title,objective,body) VALUES(?,?,?,?,?)",
+               (pid, 1, "Preparation", "Explain preparation", "Old draft [S1]."))
+    raw = (
+        '{"reply":"I expanded the preparation chapter.","actions":['
+        '{"type":"revise_chapter","chapter_number":1,'
+        '"body":"## Preparation\\n\\nThis expanded section explains the verified process in clear stages [S1]."}]}'
+    )
+    reply, actions = parse_agent_response(raw)
+    outcomes = apply_agent_actions(db, db.project(pid), actions)
+    chapter = db.row("SELECT body,status FROM chapters WHERE project_id=? AND number=1", (pid,))
+    assert reply == "I expanded the preparation chapter."
+    assert "Updated chapter 1" in outcomes[0]
+    assert "[S1]" in chapter["body"]
+    assert chapter["status"] == "ai_revised_needs_review"
+    assert db.row("SELECT COUNT(*) n FROM checkpoints WHERE project_id=? AND stage='chat_revision_backup'", (pid,))["n"] == 1
+
+
+def test_agent_rejects_unknown_citations_without_changing_chapter(tmp_path):
+    db = _database(tmp_path)
+    pid = db.create_project("Edit guide", "Topic", "Beginners", "Purpose")
+    db.execute("INSERT INTO chapters(project_id,number,title,objective,body) VALUES(?,?,?,?,?)",
+               (pid, 1, "Preparation", "Explain preparation", "Original saved chapter."))
+    outcomes = apply_agent_actions(db, db.project(pid), [{
+        "type": "revise_chapter", "chapter_number": 1,
+        "body": "This new chapter contains an invented source marker and must be rejected [S999]."
+    }])
+    chapter = db.row("SELECT body FROM chapters WHERE project_id=? AND number=1", (pid,))
+    assert "not linked to processed research sources" in outcomes[0]
+    assert chapter["body"] == "Original saved chapter."
+
+
+def test_agent_can_queue_targeted_followup_research(tmp_path):
+    db = _database(tmp_path)
+    pid = db.create_project("Research guide", "KRA PIN registration", "Beginners", "Explain the process")
+    outcomes = apply_agent_actions(db, db.project(pid), [{
+        "type": "research_followup",
+        "query": "KRA official PIN registration requirements and current application workflow"
+    }])
+    job = db.row("SELECT status,payload_json FROM research_jobs WHERE project_id=?", (pid,))
+    assert "Queued a focused research pass" in outcomes[0]
+    assert job["status"] == "queued"
+    assert "KRA official PIN" in job["payload_json"]
