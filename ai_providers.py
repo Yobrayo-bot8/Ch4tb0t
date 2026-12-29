@@ -147,7 +147,7 @@ def complete_image_for_task(task: str, configs: Mapping[str, Mapping[str, str]],
     import base64
     route_text = (task_routes or {}).get(task)
     if route_text is None:
-        route_text = "\\n".join(DEFAULT_TASK_ROUTES.get(task, []))
+        route_text = "\n".join(DEFAULT_TASK_ROUTES.get(task, []))
     models = parse_model_pool(route_text)
     candidates = []
     if configured_key("openrouter", (configs.get("openrouter") or {}).get("api_key")):
