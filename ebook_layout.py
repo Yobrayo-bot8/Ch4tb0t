@@ -47,6 +47,10 @@ def build_pdf(dest, project, chapters, sources, visuals):
             frame=Frame(self.leftMargin,self.bottomMargin,self.width,self.height,id="main",
                 leftPadding=0,rightPadding=0,topPadding=0,bottomPadding=0)
             self.addPageTemplates([PageTemplate(id="book",frames=frame,onPage=self.decorate)])
+        def beforeDocument(self):
+            super().beforeDocument()
+            # multiBuild reuses this document for each TOC pass.
+            self._outline_chapter_started=False
         def decorate(self,canvas,doc):
             canvas.saveState()
             if doc.page>1:
