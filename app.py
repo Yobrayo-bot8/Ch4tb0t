@@ -814,8 +814,8 @@ def handle_chat(user_text):
                     "Project context (saved evidence, drafts, sources, visual requests and checkpoints): "
                     + json.dumps(context,ensure_ascii=False,default=str) + "\\nUSER MESSAGE: " + text)
                 prompt += (
-                    "\\n\\nRESPONSE CONTRACT: Return one valid JSON object only, with keys \\"reply\\" (natural, conversational text) "
-                    "and \\"actions\\" (an array). Do not wrap the JSON in Markdown fences. "
+                    "\n\nRESPONSE CONTRACT: Return one valid JSON object only, with keys 'reply' (natural, conversational text) "
+                    "and 'actions' (an array). Do not wrap the JSON in Markdown fences. "
                     "If the user explicitly asks to add, rewrite, expand, correct or reorganise existing book content, "
                     "propose a revise_chapter action containing chapter_number and the COMPLETE revised chapter body. "
                     "If the user explicitly asks for a new chapter, propose add_chapter with title, objective and complete body. "
