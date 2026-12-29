@@ -131,7 +131,7 @@ def annotate_screenshot(image_path: str, analysis_text: str, output_path: str) -
 def capture_chat_visual_requests(db, project_id: int, response: str) -> str:
     """Persist screenshot requests emitted during a conversation and render them as clear chat prompts."""
     def replace(match):
-        description = re.sub(r"\\s+", " ", match.group(1)).strip()
+        description = re.sub(r"\s+", " ", match.group(1)).strip()
         if not description:
             return ""
         title = "Visual needed: " + description[:150]
@@ -149,4 +149,4 @@ def capture_chat_visual_requests(db, project_id: int, response: str) -> str:
             db.add_task(project_id, title, notes)
             db.log(project_id, "YOBRIX requested a user screenshot: " + description)
         return "**📸 Screenshot needed:** " + description
-    return re.sub(r"\\[VISUAL:\\s*(.*?)\\]", replace, response or "", flags=re.I | re.S)
+    return re.sub(r"\[VISUAL:\s*(.*?)\]", replace, response or "", flags=re.I | re.S)
