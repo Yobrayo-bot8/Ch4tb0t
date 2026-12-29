@@ -952,6 +952,10 @@ switch_cols=st.columns([5,1.35],gap="small")
 if all_projects:
     project_by_id={p["id"]:p for p in all_projects}
     project_ids=list(project_by_id)
+    # Widget values may only be changed before their widget is instantiated.
+    # Project create/delete actions queue a pending selection for this point.
+    if "yobrix_pending_project_selector" in st.session_state:
+        st.session_state.yobrix_project_selector=st.session_state.pop("yobrix_pending_project_selector")
     active=st.session_state.get("yobrix_active_project")
     if st.session_state.get("yobrix_project_selector") not in project_by_id:
         st.session_state.yobrix_project_selector=active if active in project_by_id else project_ids[0]
@@ -976,6 +980,8 @@ if all_projects:
     with st.expander("⚙️ Project management · edit or delete", expanded=False):
         manage_ids=[p["id"] for p in all_projects]
         manage_by_id={p["id"]:p for p in all_projects}
+        if st.session_state.get("yobrix_manage_project") not in manage_ids:
+            st.session_state.yobrix_manage_project=manage_ids[0]
         manage_pid=st.selectbox("Select a project to manage",manage_ids,
             format_func=lambda pid: manage_by_id[pid]["name"],
             key="yobrix_manage_project")
@@ -1011,8 +1017,7 @@ if all_projects:
             remaining=db.list_projects()
             next_pid=remaining[0]["id"] if remaining else None
             st.session_state.yobrix_active_project=next_pid
-            st.session_state.yobrix_project_selector=next_pid
-            st.session_state.yobrix_manage_project=next_pid if next_pid else None
+            st.session_state.yobrix_pending_project_selector=next_pid
             st.session_state.yobrix_messages=[]
             st.session_state.yobrix_loaded_project=None
             st.session_state.yobrix_wizard=None
@@ -1043,7 +1048,7 @@ if st.session_state.get("yobrix_show_new_project",False):
                     new_audience.strip() or "General readers",
                     new_purpose.strip() or "Create a clear, well-researched nonfiction ebook.")
                 st.session_state.yobrix_active_project=pid
-                st.session_state.yobrix_project_selector=pid
+                st.session_state.yobrix_pending_project_selector=pid
                 st.session_state.yobrix_wizard=None
                 st.session_state.yobrix_messages=[]
                 st.session_state.yobrix_loaded_project=None
