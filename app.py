@@ -971,6 +971,55 @@ with switch_cols[1]:
     if st.button("＋ New project",use_container_width=True,key="yobrix_new_project_button"):
         st.session_state.yobrix_show_new_project=True
 
+# Project management: edit metadata or deliberately remove one isolated project.
+if all_projects:
+    with st.expander("⚙️ Project management · edit or delete", expanded=False):
+        manage_ids=[p["id"] for p in all_projects]
+        manage_by_id={p["id"]:p for p in all_projects}
+        manage_pid=st.selectbox("Select a project to manage",manage_ids,
+            format_func=lambda pid: manage_by_id[pid]["name"],
+            key="yobrix_manage_project")
+        managed=manage_by_id[manage_pid]
+        with st.form(f"yobrix_edit_project_{manage_pid}"):
+            edit_name=st.text_input("Project title",value=managed.get("name",""))
+            edit_topic=st.text_input("Research topic",value=managed.get("topic",""))
+            edit_audience=st.text_input("Intended readers",value=managed.get("audience",""))
+            edit_purpose=st.text_area("Project brief",value=managed.get("purpose",""),height=100)
+            save_edit=st.form_submit_button("Save project changes",use_container_width=True)
+        if save_edit:
+            if not edit_name.strip() or not edit_topic.strip():
+                st.error("Project title and research topic cannot be empty.")
+            else:
+                db.update_project(manage_pid,edit_name.strip(),edit_topic.strip(),
+                    edit_audience.strip(),edit_purpose.strip())
+                st.success("Project details updated.")
+                st.rerun()
+        st.divider()
+        st.markdown("**Delete a project**")
+        st.caption("Deletion permanently removes this project's research, sources, evidence, chapters, files metadata, activity and chat. Other projects are not affected.")
+        confirm_delete=st.checkbox(
+            f"I understand that I am permanently deleting “{managed['name']}”.",
+            key=f"yobrix_confirm_delete_{manage_pid}")
+        latest_managed=db.list_jobs(manage_pid,1)
+        running_managed=bool(latest_managed and latest_managed[0]["status"] in {"queued","running"})
+        if running_managed:
+            st.warning("This project has a queued or running research job. Wait for it to finish before deleting.")
+        if st.button("Delete selected project permanently",type="secondary",
+                     disabled=not confirm_delete or running_managed,
+                     key=f"yobrix_delete_project_{manage_pid}",use_container_width=True):
+            db.delete_project(manage_pid)
+            remaining=db.list_projects()
+            next_pid=remaining[0]["id"] if remaining else None
+            st.session_state.yobrix_active_project=next_pid
+            st.session_state.yobrix_project_selector=next_pid
+            st.session_state.yobrix_manage_project=next_pid if next_pid else None
+            st.session_state.yobrix_messages=[]
+            st.session_state.yobrix_loaded_project=None
+            st.session_state.yobrix_wizard=None
+            st.session_state.yobrix_exports=[]
+            st.success("Project deleted. Your other projects remain untouched.")
+            st.rerun()
+
 if st.session_state.get("yobrix_show_new_project",False):
     with st.container(border=True):
         st.markdown("**＋ Create a separate ebook project**")
@@ -1088,8 +1137,22 @@ if project_for_activity:
             for item in checkpoints:
                 events.append(("checkpoint",item.get("created_at",""),item.get("message",""),"info"))
             events.sort(key=lambda x:x[1])
+            timeline_key=f"yobrix_timeline_open_{pid}"
+            if timeline_key not in st.session_state:
+                st.session_state[timeline_key]=bool(active_job)
+            toggle_cols=st.columns([3,1])
+            if toggle_cols[0].button(
+                ("⌃ Hide timeline" if st.session_state[timeline_key] else "⌄ Show timeline"),
+                key=f"yobrix_timeline_toggle_{pid}",use_container_width=True):
+                st.session_state[timeline_key]=not st.session_state[timeline_key]
+                st.rerun()
             if events:
-                with st.expander("View research timeline",expanded=bool(active_job)):
+                timeline_text="\n".join(
+                    f"{when} · {kind.upper()} · {message}"
+                    for kind,when,message,level in events[-40:])
+                toggle_cols[1].caption("Copy-ready log")
+                if st.session_state[timeline_key]:
+                    st.caption("Use the copy icon on the activity log below to copy the visible timeline.")
                     for kind,when,message,level in events[-40:]:
                         icon="↳" if kind=="log" else "◇"
                         tone={"error":"#ff8585","warning":"#f4c56a"}.get(level,"#a9c7dd")
@@ -1101,6 +1164,9 @@ if project_for_activity:
                             f'<div><div style="font-size:10px;color:#8498b7;letter-spacing:.7px">{when} · {kind.upper()}</div>'
                             f'<div style="font-size:13px;line-height:1.55;color:#e0eafa">{message}</div></div></div>',
                             unsafe_allow_html=True)
+                    st.code(timeline_text,language=None)
+            elif st.session_state[timeline_key]:
+                st.caption("No activity events have been recorded yet.")
             specialist = [item for item in checkpoints
                           if str(item.get("stage","")).startswith("model_collaboration_")
                           and item.get("stage") not in {"model_collaboration_started","model_collaboration_result"}]
