@@ -152,11 +152,14 @@ def complete_image_for_task(task: str, configs: Mapping[str, Mapping[str, str]],
     candidates = []
     if configured_key("openrouter", (configs.get("openrouter") or {}).get("api_key")):
         candidates.extend(("openrouter", model) for model in models)
-    if preferred_provider in {"gemini", "openai", "aimlapi"}:
-        cfg = configs.get(preferred_provider) or {}
+    provider_order = [preferred_provider] + [name for name in ("gemini", "openai", "aimlapi") if name != preferred_provider]
+    for provider_name in provider_order:
+        if provider_name not in {"gemini", "openai", "aimlapi"}:
+            continue
+        cfg = configs.get(provider_name) or {}
         model = str(cfg.get("model", "")).strip()
-        if configured_key(preferred_provider, cfg.get("api_key")) and model:
-            candidates.append((preferred_provider, model))
+        if configured_key(provider_name, cfg.get("api_key")) and model:
+            candidates.append((provider_name, model))
     errors = []
     for provider, model in candidates:
         try:
