@@ -209,7 +209,7 @@ def _curly_brace(draw: ImageDraw.ImageDraw, box: tuple[int, int, int, int], side
     for i in range(101):
         t = i / 100
         # A continuous brace profile with two lobes meeting at a central pinch.
-        profile = math.sin(2 * math.pi * t)
+        profile = abs(math.sin(2 * math.pi * t))
         px = edge + direction * inset * profile
         pts.append((px, y + t * h))
     draw.line(pts, fill=color, width=width, joint="curve")
