@@ -69,12 +69,11 @@ def build_pdf(dest, project, chapters, sources, visuals):
                 title=flowable.getPlainText()
                 key="yb-%s-%s"%(level,abs(hash(title))%99999999)
                 self.canv.bookmarkPage(key)
+                # Keep the navigational PDF bookmark tree at chapter level.
+                # Subsections remain in the generated contents page; omitting
+                # H2 bookmarks avoids invalid orphan levels in front matter.
                 if level==0:
-                    self._outline_chapter_started=True
-                # A front-matter H2 (for example "How to use this book") has
-                # no chapter parent, so keep it in the TOC but out of PDF bookmarks.
-                if level==0 or getattr(self,"_outline_chapter_started",False):
-                    self.canv.addOutlineEntry(title,key,level=level,closed=(level==0))
+                    self.canv.addOutlineEntry(title,key,level=0,closed=True)
                 self.notify("TOCEntry",(level,title,self.page,key))
 
     source_url_map={str(source["id"]):str(source.get("url") or "") for source in sources}
