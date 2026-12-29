@@ -100,6 +100,10 @@ def complete_image_for_task(task: str, configs: dict, prompt: str,
         cfg = configs.get(provider) or {}
         key = configured_key(provider, cfg.get("api_key"))
         model = str(cfg.get("model", "")).strip()
+        # The ordered OpenRouter vision pool is authoritative; do not append a
+        # generic text-only OpenRouter model from the old research configuration.
+        if provider == "openrouter" and models:
+            continue
         if key and model and (provider, model) not in candidates:
             candidates.append((provider, model))
 
