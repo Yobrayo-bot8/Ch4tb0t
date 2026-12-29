@@ -160,7 +160,7 @@ def test_structured_agent_response_applies_a_cited_chapter_revision(tmp_path):
     raw = (
         '{"reply":"I expanded the preparation chapter.","actions":['
         '{"type":"revise_chapter","chapter_number":1,'
-        '"body":"## Preparation\\n\\nThis expanded section explains the verified process in clear stages [S1]."}]}'
+        '"body":"## Preparation\\n\\nThis expanded section explains the verified process in clear stages, defines the preparation checks, and shows readers how to confirm the result before continuing [S1]."}]}'
     )
     reply, actions = parse_agent_response(raw)
     outcomes = apply_agent_actions(db, db.project(pid), actions)
