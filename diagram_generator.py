@@ -68,7 +68,7 @@ def generate_chapter_diagrams(db, project_id: int) -> list[dict]:
         (project_id,),
     )
     visuals = db.rows("SELECT filename,caption,file_path FROM visual_evidence WHERE project_id=?", (project_id,))
-    existing_captions = {str(item.get("caption", "")).lower() for item in visuals}
+    existing_captions = {str(item.get("caption", "")).lower() for item in visuals if Path(item.get("file_path", "")).is_file()}
     output = []
     folder = Path("data") / "visual_evidence" / str(project_id)
     for chapter in chapters:
