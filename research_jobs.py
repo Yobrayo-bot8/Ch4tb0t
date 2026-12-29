@@ -7,6 +7,8 @@ from database import ResearchDB
 from researcher import research_project
 from collaboration import collaborate_after_research
 from writer import create_adaptive_outline
+from pathlib import Path
+import os
 
 _workers = {}
 _guard = threading.Lock()
@@ -22,10 +24,32 @@ def _run(db_path):
                 continue
             payload = json.loads(job.get("payload_json") or "{}")
             try:
-                result = research_project(
-                    db, job["project_id"], payload.get("query", ""),
-                    urls=payload.get("urls"), limit=payload.get("limit", 12),
-                    queries=payload.get("queries"), max_rounds=payload.get("max_rounds", 2))
+                # Prefer the autonomous tool-using agent when private provider credentials
+                # are configured. The worker reads the same 0600 settings file as the UI;
+                # secrets are never copied into the research job payload or database.
+                settings_path = Path(os.getenv("AI_CONFIG_PATH", str(Path.home()/".config"/"ebook_studio"/"providers.json")))
+                try:
+                    ai_settings = json.loads(settings_path.read_text(encoding="utf-8"))
+                except (OSError, json.JSONDecodeError):
+                    ai_settings = {}
+                provider_configs = {name: value for name, value in ai_settings.items()
+                                    if name in {"gemini", "openai", "aimlapi", "openrouter"} and isinstance(value, dict)}
+                task_routes = ai_settings.get("_task_routes", {}) if isinstance(ai_settings.get("_task_routes", {}), dict) else {}
+                ready = any(str((cfg or {}).get("api_key", "")).strip() for cfg in provider_configs.values())
+                if ready and payload.get("mode", "autonomous") == "autonomous":
+                    from autonomous_research import run_autonomous_research
+                    preferred = next((name for name in ("openrouter", "gemini", "openai", "aimlapi")
+                                      if str((provider_configs.get(name) or {}).get("api_key", "")).strip()), "openrouter")
+                    result = run_autonomous_research(
+                        db, job["project_id"], provider_configs,
+                        preferred_provider=preferred, task_routes=task_routes,
+                        max_steps=payload.get("agent_steps", 10),
+                        max_sources=payload.get("max_sources", 24))
+                else:
+                    result = research_project(
+                        db, job["project_id"], payload.get("query", ""),
+                        urls=payload.get("urls"), limit=payload.get("limit", 12),
+                        queries=payload.get("queries"), max_rounds=payload.get("max_rounds", 2))
                 # A pass that found no usable material must never be reported as a successful research run.
                 processed=int(result.get("processed",0) or 0)
                 failed=int(result.get("failed",0) or 0)
