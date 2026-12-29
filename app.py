@@ -384,6 +384,7 @@ def save_chat_uploads(files, caption="User-provided screenshot"):
     folder=Path("data")/"visual_evidence"/str(project["id"])
     folder.mkdir(parents=True,exist_ok=True)
     image_count=0
+    analysed_image_count=0
     manuscript_results=[]
     skipped=[]
     for item in files or []:
@@ -436,6 +437,7 @@ def save_chat_uploads(files, caption="User-provided screenshot"):
                     f"Uploaded screenshot analysed using {visual_provider} · {visual_model}",
                     {"filename":item.name,"provider":visual_provider,"model":visual_model,"analysis":visual_result})
                 db.log(project["id"],f"Visual model analysed user screenshot {item.name} using {visual_provider} · {visual_model}.")
+                analysed_image_count+=1
             except Exception as exc:
                 db.log(project["id"],f"Screenshot saved without model visual analysis: {exc}","warning")
             attach_upload_to_request(db,project["id"],item.name,str(target),visual_caption)
@@ -450,7 +452,11 @@ def save_chat_uploads(files, caption="User-provided screenshot"):
             skipped.append(item.name+" (unsupported format)")
     parts=[]
     if image_count:
-        parts.append(f"Saved **{image_count} screenshot/image(s)** and associated them with the most relevant outstanding visual request where possible.")
+        parts.append(
+            f"Saved **{image_count} screenshot/image(s)** and associated them with the most relevant outstanding visual request where possible. "
+            + (f"Vision analysis completed for **{analysed_image_count}** image(s); numbered callouts were added where the model returned high-confidence visible targets."
+               if analysed_image_count else "No configured vision model completed image analysis, so the original images were saved without AI annotations.")
+        )
     if manuscript_results:
         sections=sum(len(item["sections"]) for item in manuscript_results)
         parts.append(f"Imported **{len(manuscript_results)} manuscript file(s)** with {sections} section(s). The text is now available for chapter-by-chapter review, gap detection and revision.")
