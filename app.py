@@ -807,6 +807,7 @@ def handle_chat(user_text):
                     "If a real interface image is needed, propose request_visual with the exact site, page and visible screen to capture. "
                     "Allowed action types: revise_chapter, add_chapter, research_followup, request_visual. "
                     "Use only existing chapter numbers and processed source IDs in citations. Preserve all valid citations. "
+                    "When the user supplies new information that has not been independently sourced, label that passage USER-PROVIDED; do not present it as independently verified. "
                     "Never invent a citation or claim a screenshot/research action occurred. "
                     "Do not make changes for ordinary questions or review-only requests; use an empty actions array. "
                     "If the user's instruction is ambiguous, ask one concise question in reply and use no action. "
