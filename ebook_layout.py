@@ -176,14 +176,21 @@ def build_pdf(dest, project, chapters, sources, visuals):
                     story.append(table)
             elif block.lower().startswith("[visual:"):
                 description=re.sub(r"^\[visual:\s*|\]$", "", block, flags=re.I).strip()
-                target_words=set(re.findall(r"[a-z0-9]{3,}",description.lower()))
+                visual_stopwords={
+                    "screenshot","screen","page","image","picture","visual","diagram","flow",
+                    "step","steps","guide","show","showing","needed","need","capture",
+                    "website","site","application","interface","the","and","for","from",
+                    "with","that","this","where","what","when","how","here","there",
+                    "into","onto","your","their","then","than","over","under","using",
+                }
+                target_words=set(re.findall(r"[a-z0-9]{3,}",description.lower()))-visual_stopwords
                 ranked=[]
                 for visual in visuals:
                     caption=(visual.get("caption") or visual.get("filename") or "").strip()
-                    caption_words=set(re.findall(r"[a-z0-9]{3,}",caption.lower()))
+                    caption_words=set(re.findall(r"[a-z0-9]{3,}",caption.lower()))-visual_stopwords
                     score=len(target_words & caption_words)
                     path=Path(visual.get("file_path",""))
-                    if score and path.is_file():
+                    if score >= min(2,max(1,len(target_words))) and path.is_file():
                         ranked.append((score,visual,path))
                 if ranked:
                     _,visual,path=max(ranked,key=lambda item:item[0])
