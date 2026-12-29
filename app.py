@@ -13,7 +13,7 @@ from research_plan import build_plan,completeness_report
 from cleanup import cleanup
 from research_gate import assess
 from ai_providers import DEFAULT_TASK_ROUTES,DEFAULT_OPENROUTER_POOL
-from visual_workflow import sync_visual_requests, attach_upload_to_request
+from visual_workflow import sync_visual_requests, attach_upload_to_request, capture_chat_visual_requests
 from manuscript_ingest import ingest_manuscript
 from diagram_generator import generate_chapter_diagrams
 
@@ -703,7 +703,7 @@ def handle_chat(user_text):
                     "Separate sourced facts, dated guidance, examples, interpretations and unresolved gaps. Never invent "
                     "screenshots, page layouts, arrows, source URLs, citations, current fees or interface steps. "
                     "When a real interface screenshot is needed, describe the exact website, page, screen and visible control "
-                    "the user should capture; tell them to hide private details. Use [VISUAL: precise visual description] "
+                    "the user should capture; tell them to hide private details. Use [VISUAL: exact website, page, screen and control to capture] "
                     "markers in draft content. When a user uploads an image, use any saved vision-analysis checkpoint and "
                     "connect the screenshot to the relevant chapter/request. For diagrams, describe the elements and flow clearly. "
                     "When reviewing a partial book, be specific and constructive: quote chapter titles or section names, "
@@ -715,6 +715,7 @@ def handle_chat(user_text):
                     + json.dumps(context,ensure_ascii=False,default=str) + "\\nUSER MESSAGE: " + text)
                 answer,_,_=complete_with_fallback(provider_configs,provider,prompt,
                     model_overrides=model_overrides,allow_fallback=allow_fallback)
+                answer=capture_chat_visual_requests(db,project["id"],answer)
                 assistant_reply(answer)
             else:
                 configured=[name for name,cfg in provider_configs.items() if str(cfg.get("api_key","")).strip()]
