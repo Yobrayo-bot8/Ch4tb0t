@@ -965,7 +965,7 @@ if st.session_state.get("yobrix_loaded_project") != active_pid:
     st.session_state.yobrix_loaded_project=active_pid
 
 if not st.session_state.yobrix_messages:
-    st.session_state.yobrix_messages=[{"role":"assistant","content":"Hi, I'm **Yobrix**. 😎 What would you like to research or turn into an ebook? Say **'Start a new project'** and I'll ask you for the details one at a time."}]
+    st.session_state.yobrix_messages=[{"role":"assistant","content":"Hi, I'm **Yobrix**. 😎 Tell me the idea or outcome you want in your own words. You can send a complete brief, upload an existing manuscript, or add screenshots as we work."}]
 
 for message in st.session_state.yobrix_messages:
     is_yobrix=message["role"]=="assistant"
