@@ -108,6 +108,19 @@ def build_plan(topic, audience, purpose, provider=None, api_key=None, model=None
             ],
             "sources": ["Official engineering standards and safety guidance", "Manufacturer technical documentation", "Engineering textbooks and university resources", "Recognized technical training and safety institutions"]
         }
+    if niche == "tax_finance" and any(term in topic_text for term in ("kra", "itax", "tax pin", "pin registration")):
+        profile = {
+            "questions": [
+                "What are the current official KRA PIN registration categories and eligibility rules for individuals and non-individuals?",
+                "Which identity, contact, business or supporting details are officially required for each applicant category?",
+                "What is the current step-by-step workflow on the official KRA iTax portal, including account creation or login and the correct registration service?",
+                "How does an applicant submit the registration, handle validation errors and confirm successful completion?",
+                "How is the PIN certificate accessed, downloaded or retrieved, and what should an applicant do if it is unavailable?",
+                "What official fees, processing times, exceptions and special cases are currently documented?",
+                "What post-registration obligations, profile updates and common mistakes should a new PIN holder understand?"
+            ],
+            "sources": ["Official Kenya Revenue Authority registration pages and iTax guides", "KRA FAQs and current official notices", "Kenyan tax legislation and official government guidance", "Reputable Kenyan tax-practice explainers used only for context"]
+        }
     if niche == "education" and any(term in topic_text for term in ("swim", "swimming")):
         profile = {
             "questions": [
