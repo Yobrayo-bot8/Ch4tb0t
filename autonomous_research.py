@@ -190,7 +190,9 @@ def run_autonomous_research(db, project_id: int, provider_configs: dict,
             if name == "finish":
                 report = str(args.get("report") or decision.get("report") or "Research completed.")
                 db.save_checkpoint(project_id, "autonomous_research_complete", report, {"counts":counts})
-                return {"mode":"autonomous", **counts, "steps":step, "report":report}
+                return {"mode":"autonomous", **counts, "steps":step, "report":report,
+                        "processed":counts["opened"], "failed":counts["failed_tools"],
+                        "candidates":counts["new_sources"], "already_processed":reused_existing}
             fn = TOOLS.get(name)
             if not fn:
                 observations.append({"tool":name,"error":"Unknown tool. Select only a listed tool."})
