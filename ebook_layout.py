@@ -67,12 +67,20 @@ def build_pdf(dest, project, chapters, sources, visuals):
                 self.canv.addOutlineEntry(title,key,level=level,closed=(level==0))
                 self.notify("TOCEntry",(level,title,self.page,key))
 
+    source_url_map={str(source["id"]):str(source.get("url") or "") for source in sources}
     def inline(text):
         text=escape(text,quote=False)
-        text=re.sub(r"\*\*(.+?)\*\*",r"<b>\1</b>",text)
-        text=re.sub(r"(?<!\*)\*([^*]+)\*(?!\*)",r"<i>\1</i>",text)
-        text=re.sub(r"\[(S\d+)\]",r'<font color="#087F9C"><b>[\1]</b></font>',text)
-        return text.replace("\n","<br/>")
+        text=re.sub(r"\\*\\*(.+?)\\*\\*",r"<b>\\1</b>",text)
+        text=re.sub(r"(?<!\\*)\\*([^*]+)\\*(?!\\*)",r"<i>\\1</i>",text)
+        def citation(match):
+            marker=match.group(1)
+            url=source_url_map.get(marker,"")
+            if url.startswith(("http://","https://")):
+                safe_url=escape(url,quote=True)
+                return f'<link href="{safe_url}" color="#087F9C"><b>[{marker}]</b></link>'
+            return f'<font color="#087F9C"><b>[{marker}]</b></font>'
+        text=re.sub(r"\\[(S\\d+)\\]",citation,text)
+        return text.replace("\\n","<br/>")
 
     doc=BookDoc(str(dest)); story=[]
     story += [Spacer(1,38*mm),HRFlowable(width="24%",thickness=4,color=teal,hAlign="LEFT"),
@@ -190,6 +198,7 @@ def build_pdf(dest, project, chapters, sources, visuals):
     for source in sources:
         title=escape(source.get("title") or source.get("url") or "Untitled source")
         url=escape(source.get("url") or "",quote=True)
-        story.append(Paragraph("<b>[S%s] %s</b><br/><font color='#087F9C'>%s</font><br/>Research status: %s"%
-            (source["id"],title,url,escape(source.get("status") or "unknown")),s["YSource"]))
+        linked_url=f'<link href="{url}" color="#087F9C">{url}</link>' if url.startswith(("http://","https://")) else url
+        story.append(Paragraph("<b>[S%s] %s</b><br/>%s<br/>Research status: %s"%
+            (source["id"],title,linked_url,escape(source.get("status") or "unknown")),s["YSource"]))
     doc.multiBuild(story)
