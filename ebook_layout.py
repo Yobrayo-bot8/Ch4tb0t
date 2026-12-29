@@ -43,6 +43,7 @@ def build_pdf(dest, project, chapters, sources, visuals):
         def __init__(self,filename):
             super().__init__(filename,pagesize=A4,leftMargin=22*mm,rightMargin=20*mm,
                 topMargin=21*mm,bottomMargin=20*mm,title=project["name"],author="YOBRIX AI")
+            self._outline_chapter_started=False
             frame=Frame(self.leftMargin,self.bottomMargin,self.width,self.height,id="main",
                 leftPadding=0,rightPadding=0,topPadding=0,bottomPadding=0)
             self.addPageTemplates([PageTemplate(id="book",frames=frame,onPage=self.decorate)])
@@ -64,7 +65,12 @@ def build_pdf(dest, project, chapters, sources, visuals):
                 title=flowable.getPlainText()
                 key="yb-%s-%s"%(level,abs(hash(title))%99999999)
                 self.canv.bookmarkPage(key)
-                self.canv.addOutlineEntry(title,key,level=level,closed=(level==0))
+                if level==0:
+                    self._outline_chapter_started=True
+                # A front-matter H2 (for example "How to use this book") has
+                # no chapter parent, so keep it in the TOC but out of PDF bookmarks.
+                if level==0 or getattr(self,"_outline_chapter_started",False):
+                    self.canv.addOutlineEntry(title,key,level=level,closed=(level==0))
                 self.notify("TOCEntry",(level,title,self.page,key))
 
     source_url_map={str(source["id"]):str(source.get("url") or "") for source in sources}
