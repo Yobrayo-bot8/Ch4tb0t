@@ -41,6 +41,15 @@ class ResearchDB:
   with self.connect() as c:
    cur=c.execute("INSERT INTO projects(name,topic,audience,purpose) VALUES(?,?,?,?)",(name,topic,audience,purpose)); return int(cur.lastrowid)
  def list_projects(self): return self.rows("SELECT * FROM projects ORDER BY id DESC")
+ def update_project(self,pid,name,topic,audience,purpose):
+  with self.connect() as c:
+   cur=c.execute("UPDATE projects SET name=?,topic=?,audience=?,purpose=?,updated_at=CURRENT_TIMESTAMP WHERE id=?",(name,topic,audience,purpose,pid))
+   if cur.rowcount != 1: raise ValueError("Project "+str(pid)+" does not exist.")
+ def delete_project(self,pid):
+  # Foreign-key cascades remove only data owned by this project.
+  with self.connect() as c:
+   cur=c.execute("DELETE FROM projects WHERE id=?",(pid,))
+   if cur.rowcount != 1: raise ValueError("Project "+str(pid)+" does not exist.")
  def project(self,pid):
   p=self.row("SELECT * FROM projects WHERE id=?",(pid,))
   if not p: raise ValueError("Project "+str(pid)+" does not exist.")
