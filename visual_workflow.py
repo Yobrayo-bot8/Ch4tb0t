@@ -15,11 +15,22 @@ def sync_visual_requests(db, project_id: int) -> list[dict]:
         "SELECT id,title,notes,status FROM tasks WHERE project_id=? ORDER BY id",
         (project_id,),
     )
+    visuals = db.rows("SELECT caption,file_path FROM visual_evidence WHERE project_id=?", (project_id,))
     known = {(str(item.get("title", "")), str(item.get("notes", ""))) for item in existing}
     for chapter in chapters:
         for description in re.findall(r"\[VISUAL:\s*(.*?)\]", chapter.get("body") or "", re.I | re.S):
             description = re.sub(r"\s+", " ", description).strip()
             if not description:
+                continue
+            requested_words=set(re.findall(r"[a-z0-9]{3,}",description.lower()))
+            already_illustrated=False
+            for visual in visuals:
+                caption=str(visual.get("caption","")).lower()
+                caption_words=set(re.findall(r"[a-z0-9]{3,}",caption))
+                if len(requested_words & caption_words) >= min(2,max(1,len(requested_words)//4)) and Path(visual.get("file_path","")).is_file():
+                    already_illustrated=True
+                    break
+            if already_illustrated:
                 continue
             title = "Visual needed: " + description[:150]
             notes = (
@@ -39,7 +50,7 @@ def sync_visual_requests(db, project_id: int) -> list[dict]:
 def attach_upload_to_request(db, project_id: int, filename: str, file_path: str, user_context: str = "") -> int:
     """Associate a user upload with the most relevant pending visual request."""
     tasks = db.rows(
-        "SELECT id,title,notes FROM tasks WHERE project_id=? AND status='pending' ORDER BY id",
+        "SELECT id,title,notes FROM tasks WHERE project_id=? AND status='pending' AND title LIKE 'Visual needed:%' ORDER BY id",
         (project_id,),
     )
     context = (user_context + " " + filename).lower()
