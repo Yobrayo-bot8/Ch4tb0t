@@ -5,6 +5,19 @@ import re
 from pathlib import Path
 
 
+_GENERIC_VISUAL_WORDS = {
+    "screenshot", "screen", "page", "image", "picture", "visual", "diagram", "flow",
+    "step", "steps", "guide", "show", "showing", "needed", "need", "capture",
+    "website", "site", "application", "interface", "the", "and", "for", "from",
+    "with", "that", "this", "where", "what", "when", "how", "here", "there",
+    "into", "onto", "your", "their", "then", "than", "over", "under", "using",
+}
+
+
+def _meaningful_words(value: str) -> set[str]:
+    return set(re.findall(r"[a-z0-9]{3,}", (value or "").lower())) - _GENERIC_VISUAL_WORDS
+
+
 def sync_visual_requests(db, project_id: int) -> list[dict]:
     """Turn [VISUAL: ...] authoring markers into persistent, actionable tasks."""
     chapters = db.rows(
@@ -22,12 +35,12 @@ def sync_visual_requests(db, project_id: int) -> list[dict]:
             description = re.sub(r"\s+", " ", description).strip()
             if not description:
                 continue
-            requested_words=set(re.findall(r"[a-z0-9]{3,}",description.lower()))
+            requested_words=_meaningful_words(description)
             already_illustrated=False
             for visual in visuals:
                 caption=str(visual.get("caption","")).lower()
-                caption_words=set(re.findall(r"[a-z0-9]{3,}",caption))
-                if len(requested_words & caption_words) >= min(2,max(1,len(requested_words)//4)) and Path(visual.get("file_path","")).is_file():
+                caption_words=_meaningful_words(caption)
+                if len(requested_words & caption_words) >= min(2,max(1,len(requested_words))) and Path(visual.get("file_path","")).is_file():
                     already_illustrated=True
                     break
             if already_illustrated:
@@ -53,16 +66,17 @@ def attach_upload_to_request(db, project_id: int, filename: str, file_path: str,
         "SELECT id,title,notes FROM tasks WHERE project_id=? AND status='pending' AND title LIKE 'Visual needed:%' ORDER BY id",
         (project_id,),
     )
-    context = (user_context + " " + filename).lower()
+    context = user_context + " " + filename
+    context_words = _meaningful_words(context)
     selected = None
     if tasks:
         scored = [
-            (len(set(re.findall(r"[a-z0-9]{4,}", context)) &
-                 set(re.findall(r"[a-z0-9]{4,}", (task["title"] + " " + task["notes"]).lower()))), task)
+            (len(context_words & _meaningful_words(task["title"] + " " + task["notes"])), task)
             for task in tasks
         ]
         best_score, best_task = max(scored, key=lambda item: item[0])
-        if best_score > 0:
+        required = min(2, max(1, len(_meaningful_words(best_task["title"]))))
+        if best_score >= required:
             selected = best_task
     caption = user_context.strip()[:400] or (selected["title"] if selected else "User-provided project visual")
     visual_id = db.add_visual(project_id, filename, file_path, caption, "")
