@@ -505,6 +505,7 @@ def handle_chat(user_text):
             pid = db.create_project(name, topic, audience, text)
             st.session_state.yobrix_active_project = pid
             st.session_state.yobrix_wizard = None
+            chat_save("user", text)
             project = db.project(pid)
             try:
                 job = queue_project_research(project)
@@ -537,6 +538,7 @@ def handle_chat(user_text):
             pid=db.create_project(name,topic,audience,purpose)
             st.session_state.yobrix_active_project=pid
             st.session_state.yobrix_wizard=None
+            chat_save("user", text)
             project=db.project(pid)
             try:
                 job=queue_project_research(project)
@@ -569,6 +571,7 @@ def handle_chat(user_text):
             pid=db.create_project(name,topic,audience,purpose)
             st.session_state.yobrix_active_project=pid
             st.session_state.yobrix_wizard=None
+            chat_save("user", f"Project brief: {name}. Topic: {topic}. Audience: {audience}. Purpose: {purpose}.")
             project=db.project(pid)
             try:
                 job=queue_project_research(project)
@@ -1112,7 +1115,7 @@ if chat_value:
     prompt=(chat_value.text or "").strip()
     attached=list(chat_value.files or [])
     had_project=current_project() is not None
-    if prompt:
+    if prompt and had_project:
         chat_save("user",prompt)
     # If a combined first message creates a project, create it before filing its uploads.
     if prompt and attached and not had_project:
