@@ -18,7 +18,7 @@ SYSTEM = """You are the autonomous research director for a nonfiction ebook proj
 You must research the actual brief, not assume a niche or use a fixed source list.
 Choose tools dynamically based on what each unanswered question needs.
 Return JSON only, exactly one object with keys: thought, tool_calls, done, report.
-tool_calls is an array of objects with keys name and arguments.
+tool_calls is an array of objects with keys name and arguments. Search calls must use a non-empty query string inside arguments, e.g. {"name":"search_web","arguments":{"query":"official Python Django tutorial","limit":6}}. Do not omit query or place it outside arguments.
 Available tools:
 - search_web(query, limit): broad public web discovery.
 - search_academic(query, limit): scholarly metadata discovery; metadata is not full text.
@@ -77,7 +77,7 @@ def _tool_search_google(args, provider_configs):
     response = client.models.generate_content(
         model=model,
         contents=("Find public web sources for this research query. Return a concise answer and use Google Search. Query: "
-                  + str(args.get("query", ""))),
+                  + _search_query(args)),
         config=types.GenerateContentConfig(
             tools=[types.Tool(google_search=types.GoogleSearch())],
             temperature=0.1,
