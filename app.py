@@ -603,8 +603,10 @@ def handle_chat(user_text):
         assistant_reply(f"Here's the real saved progress on **{project['name']}**:\n\n- Sources in the database: **{status['sources_count']}**\n- Evidence findings: **{status['findings_count']}**\n- Checkpoints: **{status['checkpoints_count']}**\n- {state}\n\nA completed job with zero extracted sources is not a successful research result. I'll show connector errors rather than call that finished research.")
         return
 
-    if project and any(x in low for x in ["research","continue","resume","keep going","carry on",
-        "work on","active one","continue working","pick up where","go on with"]):
+    if project and re.match(
+        r"^(?:research(?:\\s+this)?|continue research|run research|resume research|find sources|search for sources|keep researching|carry on researching)\\b",
+        low
+    ):
         try:
             job=queue_project_research(project)
             assistant_reply(f"Got it — I'm continuing **{project['name']}**. I've queued research job **#{job}** using the active project's topic and saved research plan. I'll report the actual sources found, extracted and any connector errors in the work activity panel.")
@@ -757,8 +759,8 @@ def handle_chat(user_text):
         except Exception as exc: assistant_reply(f"I couldn't compile the PDF: {exc}")
         return
 
-    if project and any(x in low for x in ["attach","screenshot","image","picture"]):
-        assistant_reply("Use **＋ Add screenshots** below the conversation to attach PNG, JPG or WEBP images to this project. Please avoid uploading passwords, personal IDs or private account details.")
+    if project and any(phrase in low for phrase in ["how do i attach", "how do i upload", "where do i upload", "where is the plus", "how to add a screenshot"]):
+        assistant_reply("Use the **＋** control inside the chat composer to attach a PNG, JPG or WEBP screenshot, or a PDF/DOCX/TXT/Markdown manuscript. Hide passwords, personal IDs and private account details before uploading.")
         return
 
     if project:
