@@ -473,10 +473,14 @@ def handle_chat(user_text):
         r"^(?:(?:please|kindly)\s+)?(?:(?:can|could)\s+you\s+|help\s+me\s+|i\s+want\s+to\s+|i\s+need\s+|i['’]d\s+like\s+to\s+|let['’]s\s+)?(?:create|make|write|develop|prepare|produce|build)\b",
         low
     ))
+    direct_book_intent = bool(re.search(
+        r"^(?:i\s+want|i\s+need|i['’]d\s+like)\s+(?:an?\s+)?(?:ebook|e-book|book|guide|handbook|manual)\b",
+        low
+    ))
     started_intent = bool(re.search(
         r"^(?:i['’]ve\s+started|i\s+have\s+started)\s+(?:writing|drafting)\b", low
     )) and current_project() is None
-    brief_intent = (create_intent or started_intent) and bool(
+    brief_intent = (create_intent or direct_book_intent or started_intent) and bool(
         re.search(r"\b(ebook|e-book|book|guide|handbook|manual)\b", low)
     )
     if brief_intent:
