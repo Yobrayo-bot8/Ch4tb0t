@@ -15,6 +15,7 @@ from research_gate import assess
 from ai_providers import DEFAULT_TASK_ROUTES,DEFAULT_OPENROUTER_POOL
 from visual_workflow import sync_visual_requests, attach_upload_to_request
 from manuscript_ingest import ingest_manuscript
+from diagram_generator import generate_chapter_diagrams
 
 st.set_page_config(page_title="Yobrix AI",page_icon="✨",layout="wide")
 
@@ -613,6 +614,7 @@ def handle_chat(user_text):
             with st.spinner("Yobrix is drafting chapters from the saved evidence and checkpointing progress..."):
                 completed=draft_all_chapters_with_ai(db,project["id"],provider,api_key,model or None,
                     provider_configs,allow_fallback,task_routes)
+            diagrams=generate_chapter_diagrams(db,project["id"])
             visual_requests=sync_visual_requests(db,project["id"])
             pending_visuals=[item for item in visual_requests if item.get("status")=="pending"]
             if pending_visuals:
@@ -638,6 +640,8 @@ def handle_chat(user_text):
             if not chapters or not any((c.get("body") or "").strip() for c in chapters):
                 assistant_reply("The book doesn't have drafted chapter content yet. Ask me to **Draft the ebook** first.")
                 return
+            generate_chapter_diagrams(db,project["id"])
+            sync_visual_requests(db,project["id"])
             paths=publish(db,project["id"],["pdf"])
             st.session_state.yobrix_exports=paths
             assistant_reply("Your PDF has been compiled. Use the download link just below the conversation. This is a research-based draft: check current facts, citations and visual permissions before sharing or publishing.")
