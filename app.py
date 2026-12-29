@@ -398,19 +398,38 @@ def save_chat_uploads(files, caption="User-provided screenshot"):
                 from ai_providers import complete_image_for_task
                 mime={".png":"image/png",".jpg":"image/jpeg",".jpeg":"image/jpeg",".webp":"image/webp"}.get(suffix,"image/png")
                 visual_prompt=(
-                    "Inspect this user-provided screenshot for an instructional ebook. Describe the visible page/app, "
-                    "important controls and labels, the likely purpose of the screen, and the exact visual details "
-                    "that can safely be referenced in a step-by-step explanation. Do not guess invisible actions, "
-                    "current live status, or hidden information. Do not repeat personal identifiers, account numbers, "
-                    "email addresses, phone numbers, passwords or other private values. If context is needed, say so. "
-                    "User context: "+str(caption)[:1200]
+                    "Inspect this screenshot for an instructional ebook. Return JSON only with keys: summary, "
+                    "elements, notes. elements must be an array of up to four clearly visible controls or regions, "
+                    "each with label, box [x,y,width,height] using normalized 0-to-1 coordinates from the top-left, "
+                    "and confidence from 0 to 1. Only include a box when the target is clearly visible and confidence "
+                    "is at least 0.75. Coordinates must tightly surround the visible target. Do not guess invisible "
+                    "actions, page state or hidden information. Never repeat personal identifiers, account numbers, "
+                    "email addresses, phone numbers, passwords or private values. The summary should explain the screen "
+                    "without exposing private data. User context: "+str(caption)[:1200]
                 )
                 visual_result,visual_provider,visual_model=complete_image_for_task(
                     "visual_analysis",provider_configs,visual_prompt,image_bytes,mime,
                     preferred_provider=provider if provider!="none" else "openrouter",
                     task_routes=task_routes
                 )
-                visual_caption=(str(caption)+"\\nVisual analysis ("+visual_provider+" · "+visual_model+"): "+visual_result)[:4000]
+                from visual_workflow import annotate_screenshot
+                try:
+                    visual_payload=json.loads(visual_result)
+                except (TypeError,json.JSONDecodeError):
+                    visual_payload={}
+                visual_summary=str(visual_payload.get("summary",visual_result))
+                element_labels=[str(item.get("label","")) for item in visual_payload.get("elements",[]) if isinstance(item,dict)]
+                annotated_target=target.with_name(target.stem+"-annotated.png")
+                annotated=False
+                try:
+                    annotated=annotate_screenshot(str(target),visual_result,str(annotated_target))
+                except Exception as annotation_error:
+                    db.log(project["id"],f"Screenshot callout overlay skipped: {annotation_error}","warning")
+                if annotated:
+                    target=annotated_target
+                    visual_summary+=" Numbered callouts mark the visible controls identified by the vision model; compare them with the original screen."
+                visual_caption=(str(caption)+"\\nVisual analysis ("+visual_provider+" · "+visual_model+"): "
+                    +visual_summary+"\\nVisible elements: "+", ".join(element_labels))[:4000]
                 db.save_checkpoint(project["id"],"visual_analysis",
                     f"Uploaded screenshot analysed using {visual_provider} · {visual_model}",
                     {"filename":item.name,"provider":visual_provider,"model":visual_model,"analysis":visual_result})
