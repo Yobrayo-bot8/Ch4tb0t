@@ -19,7 +19,7 @@ from diagram_generator import generate_chapter_diagrams
 from book_qa import review_and_revise_book
 from agent_actions import parse_agent_response, apply_agent_actions
 
-st.set_page_config(page_title="YB TECH COMPANY",page_icon="✨",layout="wide")
+st.set_page_config(page_title="Yobrix AI",page_icon="✨",layout="wide")
 
 st.markdown("""
 <style>
@@ -101,7 +101,7 @@ input, textarea, [data-baseweb="select"] > div {
 hr { border-color: rgba(143, 180, 235, .14); }
 [data-testid="stStatusWidget"] { background: rgba(15, 23, 42, .8); }
 footer { visibility: hidden; }
-/* Executive YB TECH COMPANY studio — intentional asymmetric conversation grid */
+/* Executive YOBRIX studio — intentional asymmetric conversation grid */
 :root{
  --yb-gold:#d8bd82;--yb-gold-soft:rgba(216,189,130,.18);
  --yb-ice:#dce8f7;--yb-muted:#8292aa;
@@ -168,19 +168,15 @@ footer { visibility: hidden; }
 </style>
 """, unsafe_allow_html=True)
 
-def render_company_brand():
-    st.markdown("""
-    <div style="display:flex;align-items:center;gap:14px;margin:2px 0 18px;padding:14px 18px;
-      border:1px solid rgba(216,189,130,.28);border-radius:18px;
-      background:linear-gradient(110deg,rgba(25,34,49,.88),rgba(15,22,35,.78));
-      box-shadow:0 12px 32px rgba(0,0,0,.2),inset 0 1px 0 rgba(255,255,255,.06)">
-      <div style="width:42px;height:42px;display:grid;place-items:center;border-radius:13px;
-        color:#111722;font-weight:900;font-size:14px;letter-spacing:-1px;
-        background:linear-gradient(145deg,#e8d5a6,#a98b59)">YB</div>
-      <div><div style="font-size:17px;font-weight:850;letter-spacing:1.8px;color:#f2e6c9">YB TECH COMPANY</div>
-      <div style="font-size:9px;letter-spacing:2.3px;color:#9eabc0;margin-top:3px">RESEARCH  •  CREATE  •  INNOVATE</div></div>
-    </div>""",unsafe_allow_html=True)
-render_company_brand()
+def render_yobrix_brand():
+    # Use the exact logo file supplied by the owner. Do not substitute the old concept.
+    png_logo=Path(__file__).parent/"assets"/"file_000000002248920e959888ace77dedcf.png"
+    if png_logo.is_file():
+        st.image(str(png_logo),width=230)
+        st.caption("RESEARCH  •  CREATE  •  INNOVATE")
+    else:
+        st.warning("Yobrix logo not found. Check assets/file_000000002248920e959888ace77dedcf.png.")
+render_yobrix_brand()
 try:
     password=os.getenv("APP_PASSWORD") or st.secrets["APP_PASSWORD"]
 except Exception:
@@ -231,8 +227,8 @@ def save_task_routes(routes: dict) -> None:
 
 _saved_ai_settings=load_ai_settings()
 
-st.markdown("<div style=\"font-size:11px;letter-spacing:3px;color:#61dfff;font-weight:700;margin-top:4px;\">PRIVATE WORKSPACE</div>",unsafe_allow_html=True)
-st.title("YB TECH COMPANY")
+st.markdown("<div style=\"font-size:11px;letter-spacing:3px;color:#61dfff;font-weight:700;margin-top:4px;\">PRIVATE INTELLIGENCE WORKSPACE</div>",unsafe_allow_html=True)
+st.title("Yobrix AI")
 st.caption("Research  ·  Think  ·  Create  ·  Innovate")
 db_path=os.getenv("RESEARCH_DB_PATH","data/research_memory.sqlite3")
 db=ResearchDB(db_path); db.init()
@@ -240,7 +236,7 @@ from research_jobs import start_worker
 start_worker(db_path)
 cleanup(older_than_hours=12)
 with st.sidebar.expander("⚙️ Private Settings",expanded=False):
-    st.subheader("YB TECH COMPANY · Private Settings")
+    st.subheader("Yobrix AI · Private Settings")
     st.caption("Provider keys and model IDs are saved privately on this server after a successful connection test.")
     provider_labels={"None (manual/basic)":"none","Gemini":"gemini","OpenAI":"openai","AIMLAPI":"aimlapi","OpenRouter":"openrouter"}
     # Keep the selected provider across Streamlit reruns. Prefer a saved provider
@@ -252,7 +248,7 @@ with st.sidebar.expander("⚙️ Private Settings",expanded=False):
     _default_provider_label=next((label for label,name in provider_labels.items()
         if name==_saved_provider),"None (manual/basic)")
     st.session_state.setdefault("yobrix_primary_provider",_default_provider_label)
-    provider_label=st.selectbox("Primary model provider",_provider_options,
+    provider_label=st.selectbox("Primary AI provider",_provider_options,
         key="yobrix_primary_provider")
     provider=provider_labels[provider_label]
     provider_configs={}
@@ -305,7 +301,7 @@ with st.sidebar.expander("⚙️ Private Settings",expanded=False):
         st.success("Task assignments saved privately on this server.")
     st.caption("The visual-analysis route is used when screenshots are uploaded. Models that accept image inputs are required; unavailable models are skipped and the original image is still saved.")
     allow_fallback=st.checkbox("Automatically try another configured provider if this one fails",value=False)
-    if st.button("Test provider connection"):
+    if st.button("Test AI connection"):
         from ai_providers import complete_with_fallback,AIUnavailable
         try:
             if provider=="none": raise AIUnavailable("Select a provider first.")
@@ -323,7 +319,7 @@ with st.sidebar.expander("⚙️ Private Settings",expanded=False):
     st.caption(f"Database: {db_path}")
     st.warning("A local SQLite file on ephemeral hosting can be lost after restart. Configure durable private storage before relying on it.")
 
-# Company workspace. The research engine and database remain the source of truth.
+# Conversational Yobrix workspace. The research engine and database remain the source of truth.
 import re
 from datetime import datetime
 from ai_providers import complete_with_fallback, AIUnavailable
@@ -379,7 +375,7 @@ def queue_project_research(project):
     job=db.enqueue_job(project["id"],"research",{"query":project["topic"],"limit":20,
         "queries":queries or None,"max_rounds":3})
     db.save_checkpoint(project["id"],"chat_research_started",
-        "Research automatically queued from the company workspace",{"job_id":job})
+        "Research automatically queued from the Yobrix conversation",{"job_id":job})
     return job
 
 def save_chat_uploads(files, caption="User-provided screenshot"):
@@ -459,7 +455,7 @@ def save_chat_uploads(files, caption="User-provided screenshot"):
         parts.append(
             f"Saved **{image_count} screenshot/image(s)** and associated them with the most relevant outstanding visual request where possible. "
             + (f"Vision analysis completed for **{analysed_image_count}** image(s); numbered callouts were added where the model returned high-confidence visible targets."
-               if analysed_image_count else "No configured vision model completed image analysis, so the original images were saved without automated annotations.")
+               if analysed_image_count else "No configured vision model completed image analysis, so the original images were saved without AI annotations.")
         )
     if manuscript_results:
         sections=sum(len(item["sections"]) for item in manuscript_results)
@@ -517,7 +513,7 @@ def handle_chat(user_text):
                     f"I've interpreted your brief and created **{name}**.\n\n"
                     f"- **Topic:** {topic}\n- **Audience:** {audience}\n"
                     f"- **Research job:** #{job}\n\n"
-                    "Research will run first. Once usable sources are extracted, The system will automatically "
+                    "Research will run first. Once usable sources are extracted, YOBRIX will automatically "
                     "run independent model synthesis and quality-review roles against the same saved evidence. "
                     "Their findings will be stored as review material; they do not replace source verification."
                 )
@@ -624,7 +620,7 @@ def handle_chat(user_text):
 
     if project and any(x in low for x in ["review my manuscript","review my draft","check my ebook","check the book","quality review","audit the book","review the ebook"]):
         try:
-            with st.spinner("The editor is checking the complete manuscript against its saved source evidence..."):
+            with st.spinner("YOBRIX is checking the complete manuscript against its saved source evidence..."):
                 qa=review_and_revise_book(db,project["id"])
             if qa.get("status")=="completed":
                 visual_items=qa.get("visual_requests",[])
@@ -686,10 +682,10 @@ def handle_chat(user_text):
                 assistant_reply("The research gate is ready for your review. Please inspect the sources and evidence, then tell me **'I have reviewed the sources'**. I won't silently skip that quality checkpoint.")
                 return
             if provider=="none" or not any(c.get("api_key") for c in provider_configs.values()):
-                assistant_reply("The project has an outline, but no model provider is configured. Open **Private Settings** and connect a provider before asking me to draft.")
+                assistant_reply("The project has an outline, but no AI provider is configured. Open **Private Settings** and connect a provider before asking me to draft.")
                 return
             from ai_writer import draft_all_chapters_with_ai
-            with st.spinner("The editor is drafting chapters from the saved evidence and checkpointing progress..."):
+            with st.spinner("Yobrix is drafting chapters from the saved evidence and checkpointing progress..."):
                 completed=draft_all_chapters_with_ai(db,project["id"],provider,api_key,model or None,
                     provider_configs,allow_fallback,task_routes)
             qa=review_and_revise_book(db,project["id"])
@@ -789,7 +785,7 @@ def handle_chat(user_text):
                     "visuals":db.rows("SELECT id,filename,caption,source_url FROM visual_evidence WHERE project_id=? ORDER BY id DESC LIMIT 25",(project["id"],)),
                     "latest_checkpoints":db.rows("SELECT stage,message,data_json,created_at FROM checkpoints WHERE project_id=? ORDER BY id DESC LIMIT 15",(project["id"],))
                 }
-                prompt=("You are the private research and publishing assistant for YB TECH COMPANY. You are a collaborative research partner, nonfiction author, teacher, "
+                prompt=("You are YOBRIX AI: the user's collaborative research partner, nonfiction author, teacher, "
                     "instructional designer, visual-planning assistant and developmental editor. You are not a generic chatbot. "
                     "Understand rough natural-language requests, partial ideas, existing manuscripts and corrections. "
                     "When the user says they have started writing, inspect the supplied chapter drafts and saved research "
@@ -844,15 +840,15 @@ def handle_chat(user_text):
             else:
                 configured=[name for name,cfg in provider_configs.items() if str(cfg.get("api_key","")).strip()]
                 if provider=="none":
-                    assistant_reply("I can manage saved project actions, but the conversational service is switched off. Open **Private Settings**, choose your connected provider (for example OpenRouter), and send your message again.")
+                    assistant_reply("I can manage saved project actions, but conversational AI is switched off. Open **Private Settings**, choose your connected provider (for example OpenRouter), and send your message again.")
                 elif not configured:
-                    assistant_reply("Your selected model provider has no saved connection yet. Open **Private Settings**, add its key, test the connection, then send your message again. Never paste the key into this chat.")
+                    assistant_reply("Your selected AI provider has no saved API key yet. Open **Private Settings**, add its key, test the connection, then send your message again. Never paste the key into this chat.")
                 else:
-                    assistant_reply("I couldn't start an conversation because the selected provider isn't configured correctly. Check its saved key and model in **Private Settings**, then test that provider's connection.")
+                    assistant_reply("I couldn't start an AI conversation because the selected provider isn't configured correctly. Check its saved key and model in **Private Settings**, then test that provider's connection.")
         except Exception as exc:
-            assistant_reply(f"I couldn't reach the configured model provider just now: {exc}. Your project data remains saved.")
+            assistant_reply(f"I couldn't reach the configured AI provider just now: {exc}. Your project data remains saved.")
     else:
-        assistant_reply("Hello. Describe the ebook or learning outcome you want in your own words. I can work from a full brief, a partial draft or screenshots.")
+        assistant_reply("Hi, I'm Yobrix. Describe the ebook or learning outcome you want in your own words. I can work from a full brief, a partial draft or screenshots.")
 
 st.markdown("""
 <style>
@@ -905,7 +901,7 @@ st.markdown("""
   border-left:3px solid #4bd5e9;padding-left:13px;color:#c7d8ed;
 }
 
-/* YB TECH COMPANY premium conversation workspace */
+/* YOBRIX premium conversation workspace */
 .yb-hero{position:relative;overflow:hidden;padding:25px 28px;margin:4px 0 20px;
 border:1px solid rgba(126,190,255,.22);border-radius:26px;
 background:linear-gradient(115deg,rgba(9,25,48,.94),rgba(24,24,54,.91) 58%,rgba(35,20,62,.9));
@@ -948,7 +944,7 @@ div[data-testid="stSelectbox"] [data-baseweb="select"]>div{min-height:46px}
 </style>
 """,unsafe_allow_html=True)
 
-st.markdown('<div class="yb-hero"><div class="yb-eyebrow">YB TECH COMPANY</div><h1>Let’s build something exceptional.</h1><div class="yb-muted">Your research partner for discovering reliable sources, organising evidence and producing carefully crafted ebooks. Just explain what you want in your own words.</div></div>',unsafe_allow_html=True)
+st.markdown('<div class="yb-hero"><div class="yb-eyebrow">YOBRIX AI  ·  PRIVATE RESEARCH STUDIO</div><h1>Let’s build something exceptional.</h1><div class="yb-muted">Your research partner for discovering reliable sources, organising evidence and producing carefully crafted ebooks. Just explain what you want in your own words.</div></div>',unsafe_allow_html=True)
 
 if all_projects:
     names={f"{p['name']}  ·  {p['status']}":p["id"] for p in all_projects}
@@ -965,7 +961,7 @@ if all_projects:
         state=latest["status"] if latest else "not started"
         st.markdown(f'<div class="yb-project-strip"><div style="font-size:11px;letter-spacing:1.5px;color:#7ddff3;font-weight:800">CURRENT PROJECT</div><div style="font-size:1.06rem;font-weight:700;color:#f3f7ff;margin:4px 0">{project["name"]}</div><div style="font-size:.84rem;color:#a9bad3">{status["sources_count"]} sources&nbsp;&nbsp;·&nbsp;&nbsp;{status["findings_count"]} evidence notes&nbsp;&nbsp;·&nbsp;&nbsp;Research: {state}</div></div>',unsafe_allow_html=True)
 else:
-    st.markdown('<div class="yb-project-strip"><span style="color:#a9bad3">No active project yet.</span> Tell us what you want to research and create.</div>',unsafe_allow_html=True)
+    st.markdown('<div class="yb-project-strip"><span style="color:#a9bad3">No active project yet.</span> Tell Yobrix what you want to research and create.</div>',unsafe_allow_html=True)
 
 active_pid=st.session_state.get("yobrix_active_project")
 if st.session_state.get("yobrix_loaded_project") != active_pid:
@@ -977,7 +973,7 @@ if st.session_state.get("yobrix_loaded_project") != active_pid:
     st.session_state.yobrix_loaded_project=active_pid
 
 if not st.session_state.yobrix_messages:
-    st.session_state.yobrix_messages=[{"role":"assistant","content":"Welcome. Tell us the idea or outcome you want in your own words. You can send a complete brief, upload an existing manuscript, or add screenshots as we work."}]
+    st.session_state.yobrix_messages=[{"role":"assistant","content":"Hi, I'm **Yobrix**. 😎 Tell me the idea or outcome you want in your own words. You can send a complete brief, upload an existing manuscript, or add screenshots as we work."}]
 
 for message in st.session_state.yobrix_messages:
     is_yobrix=message["role"]=="assistant"
@@ -986,7 +982,7 @@ for message in st.session_state.yobrix_messages:
     with target:
         with st.chat_message(message["role"], avatar="✨" if is_yobrix else "👤"):
             if is_yobrix:
-                st.markdown('<div class="yb-speaker yb-ai-label"><span class="yb-avatar">✦</span><span>YB TECH COMPANY</span></div>',unsafe_allow_html=True)
+                st.markdown('<div class="yb-speaker yb-ai-label"><span class="yb-avatar">✦</span><span>YOBRIX <i>INTELLIGENCE</i></span></div>',unsafe_allow_html=True)
             else:
                 st.markdown('<div class="yb-speaker yb-user-label"><span>YOU</span><span class="yb-avatar">●</span></div>',unsafe_allow_html=True)
             st.markdown(message["content"])
@@ -1004,7 +1000,7 @@ if project_for_activity:
         active_job=latest and latest["status"] in {"queued","running"}
         with st.container(border=True):
             top=st.columns([3,1])
-            top[0].markdown("**⚡ COMPANY WORK ACTIVITY**")
+            top[0].markdown("**⚡ YOBRIX WORK ACTIVITY**")
             top[1].caption("LIVE · 4s refresh")
             if latest:
                 state=latest["status"].upper()
@@ -1113,7 +1109,7 @@ for path in st.session_state.yobrix_exports:
         st.download_button("⬇ Download finished PDF",file.read_bytes(),file_name=file.name,
                            mime="application/pdf",key="download_"+file.name)
 
-chat_value=st.chat_input("Message…",accept_file="multiple",
+chat_value=st.chat_input("Message Yobrix…",accept_file="multiple",
     file_type=["png","jpg","jpeg","webp","pdf","docx","txt","md"])
 if chat_value:
     prompt=(chat_value.text or "").strip()
