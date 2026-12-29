@@ -93,10 +93,10 @@ OUTLINES = {
 
 KEYWORDS = {
     "tax_finance": ("tax", "kra", "itax", "accounting", "finance", "bookkeeping", "payroll", "vat", "returns", "investment"),
-    "technology": ("software", "programming", "coding", "python", "ai", "artificial intelligence", "cybersecurity", "computer", "app", "cloud", "network"),
+    "technology": ("software", "programming", "coding", "python", "ai", "artificial intelligence", "cybersecurity", "computer", "app", "cloud", "network", "electronics", "electronic", "television", "hardware", "circuit", "engineering", "robotics", "device", "manufacturing"),
     "agriculture": ("agriculture", "farming", "farm", "crop", "livestock", "poultry", "dairy", "irrigation", "soil"),
     "health": ("health", "medical", "wellness", "nutrition", "disease", "fitness", "mental health", "medicine"),
-    "education": ("education", "study", "learning", "course", "exam", "school", "teaching", "curriculum"),
+    "education": ("education", "study", "learning", "course", "exam", "school", "teaching", "curriculum", "swimming", "swim", "sport", "sports", "skill"),
     "business": ("business", "entrepreneur", "marketing", "startup", "sales", "ecommerce", "small business"),
     "career": ("career", "freelance", "job", "employment", "professional skills", "remote work"),
     "travel": ("travel", "tourism", "trip", "destination", "travel guide", "itinerary"),
