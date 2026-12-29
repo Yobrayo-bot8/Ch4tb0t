@@ -53,9 +53,16 @@ def _json_object(raw: str) -> dict:
         raise ValueError("Research agent response must be a JSON object.")
     return value
 
+def _search_query(args):
+    query = args.get("query") or args.get("search_query") or args.get("q")
+    query = str(query or "").strip()
+    if not query:
+        raise ValueError("query is mandatory; pass a non-empty query field.")
+    return query
+
 def _tool_search_web(args):
     from web_search import search_web
-    return search_web(str(args.get("query", "")), min(max(int(args.get("limit", 8)), 1), 12))
+    return search_web(_search_query(args), min(max(int(args.get("limit", 8)), 1), 12))
 
 def _tool_search_google(args, provider_configs):
     """Use Google's hosted search grounding, avoiding direct outbound search-engine access."""
@@ -93,11 +100,11 @@ def _tool_search_google(args, provider_configs):
 
 def _tool_search_academic(args):
     from academic_research import search_academic
-    return search_academic(str(args.get("query", "")), min(max(int(args.get("limit", 6)), 1), 10))
+    return search_academic(_search_query(args), min(max(int(args.get("limit", 6)), 1), 10))
 
 def _tool_search_video(args):
     from youtube_research import search_youtube
-    return search_youtube(str(args.get("query", "")), min(max(int(args.get("limit", 5)), 1), 8))
+    return search_youtube(_search_query(args), min(max(int(args.get("limit", 5)), 1), 8))
 
 def _tool_open_url(args):
     from extractor import extract_url
@@ -124,6 +131,12 @@ TOOLS = {
     "follow_links": _tool_follow_links,
 }
 
+def _result_payload(counts, report, steps, known_urls, reused_existing, **extra):
+    return {"mode": "autonomous", **counts, "steps": steps, "report": report,
+            "processed": counts["opened"], "failed": counts["failed_tools"],
+            "candidates": counts["new_sources"], "already_processed": reused_existing,
+            "sources_total": len(known_urls), **extra}
+
 def run_autonomous_research(db, project_id: int, provider_configs: dict,
                             preferred_provider: str = "openrouter",
                             task_routes: dict | None = None,
@@ -139,9 +152,15 @@ def run_autonomous_research(db, project_id: int, provider_configs: dict,
     existing = db.rows("SELECT url,title,status,summary FROM sources WHERE project_id=? ORDER BY id DESC LIMIT 40", (project_id,))
     evidence = db.rows("SELECT s.id AS source_id,s.title,s.url,s.excerpt,s.published_at FROM sources s WHERE s.project_id=? AND s.status='processed' ORDER BY s.id DESC LIMIT 18", (project_id,))
     observations = []
+    reused_existing = len(evidence)
     known_urls = {x["url"] for x in existing}
     opened_urls = set()
     counts = {"searches": 0, "opened": 0, "failed_tools": 0, "new_sources": 0}
+    tool_map = dict(TOOLS)
+    system_prompt = SYSTEM
+    if str(((provider_configs.get("gemini") or {}).get("api_key", ""))).strip():
+        tool_map["search_google"] = lambda args: _tool_search_google(args, provider_configs)
+        system_prompt += "\nAdditional configured tool: search_google(query, limit) uses Gemini-hosted Google Search grounding for source discovery. It discovers URLs but does not replace opening and inspecting each source."
     db.log(project_id, "Autonomous research director started: interpreting brief and selecting tools dynamically.")
     db.save_checkpoint(project_id, "autonomous_research_started",
                        "AI-driven dynamic research started", {"brief": brief, "max_steps": max_steps})
@@ -163,7 +182,7 @@ def run_autonomous_research(db, project_id: int, provider_configs: dict,
             json.dumps(context, ensure_ascii=False, default=str),
             preferred_provider=preferred_provider,
             task_routes=task_routes,
-            system=SYSTEM,
+            system=system_prompt,
             allow_fallback=True,
         )
         decision = _json_object(raw)
@@ -179,8 +198,7 @@ def run_autonomous_research(db, project_id: int, provider_configs: dict,
             db.save_checkpoint(project_id, "autonomous_research_complete", report,
                                {"counts": counts, "remaining_gaps": report})
             db.log(project_id, "Autonomous research director finished its current evidence pass.")
-            return {"mode":"autonomous", **counts, "steps":step, "report":report,
-                    "sources_total":len(known_urls)}
+            return _result_payload(counts, report, step, known_urls, reused_existing)
 
         for call in calls[:3]:
             if not isinstance(call, dict):
@@ -190,10 +208,8 @@ def run_autonomous_research(db, project_id: int, provider_configs: dict,
             if name == "finish":
                 report = str(args.get("report") or decision.get("report") or "Research completed.")
                 db.save_checkpoint(project_id, "autonomous_research_complete", report, {"counts":counts})
-                return {"mode":"autonomous", **counts, "steps":step, "report":report,
-                        "processed":counts["opened"], "failed":counts["failed_tools"],
-                        "candidates":counts["new_sources"], "already_processed":reused_existing}
-            fn = TOOLS.get(name)
+                return _result_payload(counts, report, step, known_urls, reused_existing)
+            fn = tool_map.get(name)
             if not fn:
                 observations.append({"tool":name,"error":"Unknown tool. Select only a listed tool."})
                 counts["failed_tools"] += 1
@@ -249,5 +265,4 @@ def run_autonomous_research(db, project_id: int, provider_configs: dict,
 
     report = "The autonomous research step limit was reached. Review saved sources and unresolved research gaps before drafting."
     db.save_checkpoint(project_id, "autonomous_research_limit", report, {"counts":counts})
-    return {"mode":"autonomous", **counts, "steps":max_steps, "report":report,
-            "sources_total":len(known_urls), "limit_reached":True}
+    return _result_payload(counts, report, max_steps, known_urls, reused_existing, limit_reached=True)
