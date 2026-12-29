@@ -1,6 +1,6 @@
 import pytest
 
-from autonomous_research import _json_object, TOOLS
+from autonomous_research import _json_object, _search_query, TOOLS
 
 
 def test_agent_json_parser_accepts_plain_json():
@@ -19,3 +19,14 @@ def test_agent_json_parser_rejects_non_object():
 
 def test_dynamic_toolbelt_has_public_discovery_and_retrieval():
     assert {"search_web", "search_academic", "search_video", "open_url", "follow_links"} <= set(TOOLS)
+
+
+def test_search_query_accepts_common_argument_aliases():
+    assert _search_query({"query": "Python Django"}) == "Python Django"
+    assert _search_query({"search_query": "Python Flask"}) == "Python Flask"
+    assert _search_query({"q": "Python FastAPI"}) == "Python FastAPI"
+
+
+def test_search_query_rejects_missing_query():
+    with pytest.raises(ValueError, match="query is mandatory"):
+        _search_query({})
