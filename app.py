@@ -16,6 +16,7 @@ from ai_providers import DEFAULT_TASK_ROUTES,DEFAULT_OPENROUTER_POOL
 from visual_workflow import sync_visual_requests, attach_upload_to_request, capture_chat_visual_requests
 from manuscript_ingest import ingest_manuscript
 from diagram_generator import generate_chapter_diagrams
+from book_qa import review_and_revise_book
 
 st.set_page_config(page_title="Yobrix AI",page_icon="✨",layout="wide")
 
@@ -592,6 +593,32 @@ def handle_chat(user_text):
         except Exception as exc: assistant_reply(f"I couldn't queue research: {exc}")
         return
 
+    if project and any(x in low for x in ["review my manuscript","review my draft","check my ebook","check the book","quality review","audit the book","review the ebook"]):
+        try:
+            with st.spinner("YOBRIX is checking the complete manuscript against its saved source evidence..."):
+                qa=review_and_revise_book(db,project["id"])
+            if qa.get("status")=="completed":
+                visual_items=qa.get("visual_requests",[])
+                if isinstance(visual_items,str): visual_items=[visual_items]
+                if visual_items:
+                    capture_chat_visual_requests(db,project["id"],
+                        "\\n".join("[VISUAL: "+str(item)+"]" for item in visual_items[:8]))
+                revised=qa.get("revised_chapters",[])
+                gaps=qa.get("global_gaps",[])
+                message=(f"**Whole-book review completed.**\\n\\n"
+                    f"- **Readiness:** {qa.get('overall_readiness','Not stated')}\\n"
+                    f"- **Independent reviewer:** {qa.get('reviewer','Configured model')}\\n"
+                    f"- **Chapters revised once:** {len(revised)}\\n"
+                    f"- **Priority gaps:** {len(gaps)}\\n\\n"
+                    + ("\\n".join("- "+str(item) for item in gaps[:8]) if gaps else "No global gaps were returned by the reviewer.")
+                    + "\\n\\nThe review is saved in the project activity. Revisions remain drafts and must be checked against the cited source pages.")
+                assistant_reply(message)
+            else:
+                assistant_reply("I couldn't complete the whole-book review: "+str(qa.get("error") or qa.get("reason") or qa.get("status"))+". Your existing manuscript remains saved.")
+        except Exception as exc:
+            assistant_reply(f"Manuscript review stopped: {exc}. Your existing draft remains saved.")
+        return
+
     if project and any(x in low for x in ["i reviewed","i have reviewed","sources are reviewed","reviewed the sources"]):
         try:
             plan=project_plan(project); report=assess(db,project["id"],plan)
@@ -633,23 +660,50 @@ def handle_chat(user_text):
             with st.spinner("Yobrix is drafting chapters from the saved evidence and checkpointing progress..."):
                 completed=draft_all_chapters_with_ai(db,project["id"],provider,api_key,model or None,
                     provider_configs,allow_fallback,task_routes)
+            qa=review_and_revise_book(db,project["id"])
+            qa_visuals=qa.get("visual_requests",[]) if isinstance(qa,dict) else []
+            if isinstance(qa_visuals,str):
+                qa_visuals=[qa_visuals]
+            if qa_visuals:
+                capture_chat_visual_requests(
+                    db,project["id"],
+                    "\\n".join("[VISUAL: "+str(item)+"]" for item in qa_visuals[:8])
+                )
             diagrams=generate_chapter_diagrams(db,project["id"])
             visual_requests=sync_visual_requests(db,project["id"])
             pending_visuals=[item for item in visual_requests if item.get("status")=="pending"]
+            qa_summary=""
+            if qa.get("status")=="completed":
+                qa_summary=(
+                    f"\\n\\n**Independent editorial review:** {qa.get('overall_readiness','Readiness not stated')}. "
+                    f"Reviewer: {qa.get('reviewer','configured model')}. "
+                    f"One-pass revisions applied to {len(qa.get('revised_chapters',[]))} chapter(s)."
+                )
+                gaps=qa.get("global_gaps",[])
+                if gaps:
+                    qa_summary+="\\n\\n**Priority gaps:**\\n"+ "\\n".join("- "+str(item) for item in gaps[:5])
+            elif qa.get("status") in {"failed","unstructured"}:
+                qa_summary="\\n\\nThe independent editorial review did not complete cleanly; the saved chapter drafts were retained."
             if pending_visuals:
                 request_lines="\\n".join(
                     f"- **{item['title']}**\\n  {item.get('notes','')}"
                     for item in pending_visuals[:8]
                 )
                 assistant_reply(
-                    f"Drafting saved **{len(completed)} chapter(s)**. I also found **{len(pending_visuals)} visual request(s)**. "
-                    "These are real placements in the manuscript, not fabricated screenshots.\\n\\n"
-                    + request_lines
-                    + "\\n\\nFor a website screenshot, open the named site/page, hide personal information, capture the relevant screen, "
-                    "then attach it here with a short description. I'll associate it with the matching visual request and place it in the book."
+                    f"Drafting saved **{len(completed)} chapter(s)**. I generated **{len(diagrams)} instructional flow diagram(s)** "
+                    f"and identified **{len(pending_visuals)} outstanding screenshot request(s)**. "
+                    "These are real visual placements, not fabricated website screenshots."
+                    + qa_summary + "\\n\\n" + request_lines
+                    + "\\n\\nFor a website screenshot, open the exact page, hide personal information, capture the relevant screen, "
+                    "then attach it here with a short description. I'll associate it with the matching request and place it in the book."
                 )
             else:
-                assistant_reply(f"Drafting pass finished for **{len(completed)} chapter(s)**. Chapters are checkpointed. The visual scan found no outstanding screenshot requests. Review citations and research gaps, then say **'Export PDF'** when ready.")
+                assistant_reply(
+                    f"Drafting saved **{len(completed)} chapter(s)**. Generated **{len(diagrams)} instructional flow diagram(s)**. "
+                    "No outstanding screenshot requests remain."
+                    + qa_summary
+                    + "\\n\\nReview the saved source citations and unresolved gaps, then say **'Export PDF'** when ready."
+                )
         except Exception as exc: assistant_reply(f"Drafting stopped: {exc}. Any completed chapter checkpoints remain saved.")
         return
 
