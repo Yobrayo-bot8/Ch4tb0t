@@ -840,7 +840,7 @@ def handle_chat(user_text):
         except Exception as exc:
             assistant_reply(f"I couldn't reach the configured AI provider just now: {exc}. Your project data remains saved.")
     else:
-        assistant_reply("Hi, I'm Yobrix. Tell me what kind of ebook or research project you'd like to create, and we'll build it step by step.")
+        assistant_reply("Hi, I'm Yobrix. Describe the ebook or learning outcome you want in your own words. I can work from a full brief, a partial draft or screenshots.")
 
 st.markdown("""
 <style>
