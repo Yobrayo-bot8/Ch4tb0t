@@ -96,7 +96,7 @@ def build_plan(topic, audience, purpose, provider=None, api_key=None, model=None
       "sources": ["Primary and official sources", "Peer-reviewed or specialist evidence where relevant", "Independent practical sources", "Current public datasets and reports"]
     })
     topic_text = f"{topic} {purpose}".lower()
-    if niche == "technology" and re.search(r"\\b(build|make|construct|assemble|manufacture|repair)\\b", topic_text):
+    if niche == "technology" and re.search(r"\b(build|make|construct|assemble|manufacture|repair)\b", topic_text):
         profile = {
             "questions": [
                 f"What are the scientific principles and major subsystems involved in {topic}?",
