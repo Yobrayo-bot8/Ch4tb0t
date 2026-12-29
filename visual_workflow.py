@@ -56,11 +56,14 @@ def attach_upload_to_request(db, project_id: int, filename: str, file_path: str,
     context = (user_context + " " + filename).lower()
     selected = None
     if tasks:
-        selected = max(
-            tasks,
-            key=lambda task: len(set(re.findall(r"[a-z0-9]{4,}", context)) &
-                                 set(re.findall(r"[a-z0-9]{4,}", (task["title"] + " " + task["notes"]).lower()))),
-        )
+        scored = [
+            (len(set(re.findall(r"[a-z0-9]{4,}", context)) &
+                 set(re.findall(r"[a-z0-9]{4,}", (task["title"] + " " + task["notes"]).lower()))), task)
+            for task in tasks
+        ]
+        best_score, best_task = max(scored, key=lambda item: item[0])
+        if best_score > 0:
+            selected = best_task
     caption = user_context.strip()[:400] or (selected["title"] if selected else "User-provided project visual")
     visual_id = db.add_visual(project_id, filename, file_path, caption, "")
     if selected:
