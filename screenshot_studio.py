@@ -37,7 +37,7 @@ Return one JSON object only:
 All coordinates are normalized from 0 to 1, with (0,0) at the image's top-left.
 Use points for arrows/freehand/underlines. Arrow points run from the tail to the exact target tip.
 Use box for circles, rectangles, highlights and brackets. A box is [left, top, width, height].
-For a number action, use points[0] as its centre and set number. If style is circled, draw a circle.
+For a number action, use points[0] as its centre and set number. Style may be circled, plain, bracketed (parentheses) or square-bracketed.
 For brackets, box must enclose the full grouped region and side says left or right.
 Use no more than 18 actions. Match the user's requested order. Use red (#E51B23) by default,
 unless the user specifies another colour. Use clear, thick, polished tutorial marks.
