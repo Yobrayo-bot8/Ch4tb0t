@@ -67,3 +67,61 @@ def attach_upload_to_request(db, project_id: int, filename: str, file_path: str,
         db.execute("UPDATE tasks SET status='completed',updated_at=CURRENT_TIMESTAMP WHERE id=?", (selected["id"],))
         db.log(project_id, f"User supplied visual attached to request: {selected['title']}")
     return visual_id
+
+
+
+def annotate_screenshot(image_path: str, analysis_text: str, output_path: str) -> bool:
+    """Overlay cautious, model-suggested callouts when valid high-confidence boxes are returned."""
+    import json
+    import re
+    from PIL import Image, ImageDraw, ImageFont
+
+    raw = (analysis_text or "").strip()
+    raw = re.sub(r"^\`\`\`(?:json)?\\s*|\\s*\`\`\`$", "", raw, flags=re.I)
+    match = re.search(r"\\{.*\\}", raw, re.S)
+    if not match:
+        return False
+    try:
+        payload = json.loads(match.group(0))
+    except json.JSONDecodeError:
+        return False
+    elements = payload.get("elements", []) if isinstance(payload, dict) else []
+    selected = []
+    for item in elements:
+        if not isinstance(item, dict):
+            continue
+        box = item.get("box")
+        label = str(item.get("label", "")).strip()[:65]
+        try:
+            confidence = float(item.get("confidence", 0))
+            x, y, w, h = [float(value) for value in box]
+        except (TypeError, ValueError):
+            continue
+        if not label or confidence < 0.75 or not all(0 <= value <= 1 for value in (x, y, w, h)):
+            continue
+        if w <= 0 or h <= 0 or x + w > 1.02 or y + h > 1.02:
+            continue
+        selected.append((label, x, y, w, h, confidence))
+    if not selected:
+        return False
+    image = Image.open(image_path).convert("RGB")
+    draw = ImageDraw.Draw(image)
+    font = ImageFont.load_default(size=max(16, image.width // 75))
+    width, height = image.size
+    for index, (label, x, y, w, h, confidence) in enumerate(selected[:4], 1):
+        left, top = int(x * width), int(y * height)
+        right, bottom = int((x + w) * width), int((y + h) * height)
+        draw.rounded_rectangle((left, top, right, bottom), radius=10, outline="#e6bd73", width=max(4, width // 350))
+        radius = max(18, width // 45)
+        cx, cy = left, top
+        draw.ellipse((cx-radius, cy-radius, cx+radius, cy+radius), fill="#e6bd73", outline="#17243a", width=3)
+        number = str(index)
+        bounds = draw.textbbox((0, 0), number, font=font)
+        draw.text((cx-(bounds[2]-bounds[0])/2, cy-(bounds[3]-bounds[1])/2), number, fill="#17243a", font=font)
+        label_y = min(height - 44, 18 + (index - 1) * 42)
+        label_box = (18, label_y, min(width - 18, 18 + int(width * .42)), label_y + 34)
+        draw.rounded_rectangle(label_box, radius=8, fill="#17243a", outline="#e6bd73", width=2)
+        draw.text((label_box[0] + 10, label_box[1] + 10), f"{index}. {label}"[:55], fill="#fff4d9", font=font)
+        draw.line((label_box[2], label_box[1] + 17, cx, cy), fill="#f1c36f", width=max(3, width // 500))
+    image.save(output_path, format="PNG", optimize=True)
+    return True
