@@ -95,6 +95,31 @@ def build_plan(topic, audience, purpose, provider=None, api_key=None, model=None
         f"What has changed recently, and what unresolved questions remain?"],
       "sources": ["Primary and official sources", "Peer-reviewed or specialist evidence where relevant", "Independent practical sources", "Current public datasets and reports"]
     })
+    topic_text = f"{topic} {purpose}".lower()
+    if niche == "technology" and re.search(r"\\b(build|make|construct|assemble|manufacture|repair)\\b", topic_text):
+        profile = {
+            "questions": [
+                f"What are the scientific principles and major subsystems involved in {topic}?",
+                "What tools, materials, components and prerequisite skills are normally required, and which tasks require qualified professionals?",
+                "How are the major subsystems designed and integrated at a high level?",
+                "What electrical, thermal, mechanical, chemical or other safety hazards apply, and what safe learning alternatives exist?",
+                "What standards, testing procedures, calibration and quality checks are used by reputable manufacturers or technical institutions?",
+                "What common faults, diagnostic methods, maintenance requirements and environmental considerations are documented?"
+            ],
+            "sources": ["Official engineering standards and safety guidance", "Manufacturer technical documentation", "Engineering textbooks and university resources", "Recognized technical training and safety institutions"]
+        }
+    if niche == "education" and any(term in topic_text for term in ("swim", "swimming")):
+        profile = {
+            "questions": [
+                "What water-safety knowledge, supervision and environment should beginners understand before entering the water?",
+                "What prerequisites, accessibility considerations and confidence-building activities support a safe beginner learning path?",
+                "How are floating, breathing, body position and basic movement taught progressively by qualified instructors?",
+                "Which beginner swimming skills and stroke foundations should be introduced in a supervised progression?",
+                "What common beginner difficulties, pool rules, fatigue signs and stop conditions should learners recognize?",
+                "Which recognized swimming, lifeguard and public-health organizations provide current safety guidance?"
+            ],
+            "sources": ["Recognized swimming federations and instructor associations", "Lifeguard and water-safety organizations", "Public-health and drowning-prevention agencies", "Accessible instructional resources from qualified coaches"]
+        }
     questions = [{"theme": f"Research area {i+1}", "question": q} for i, q in enumerate(profile["questions"])]
     return {
       "scope": topic, "niche": niche, "audience_assumptions": audience or "General readers",
