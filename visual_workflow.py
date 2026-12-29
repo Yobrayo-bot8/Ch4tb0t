@@ -107,7 +107,10 @@ def annotate_screenshot(image_path: str, analysis_text: str, output_path: str) -
         return False
     image = Image.open(image_path).convert("RGB")
     draw = ImageDraw.Draw(image)
-    try:\n        font = ImageFont.load_default(size=max(16, image.width // 75))\n    except TypeError:\n        font = ImageFont.load_default()
+    try:
+        font = ImageFont.load_default(size=max(16, image.width // 75))
+    except TypeError:
+        font = ImageFont.load_default()
     width, height = image.size
     for index, (label, x, y, w, h, confidence) in enumerate(selected[:4], 1):
         left, top = int(x * width), int(y * height)
