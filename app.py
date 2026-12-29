@@ -252,7 +252,7 @@ with st.sidebar.expander("⚙️ Private Settings",expanded=False):
     _default_provider_label=next((label for label,name in provider_labels.items()
         if name==_saved_provider),"None (manual/basic)")
     st.session_state.setdefault("yobrix_primary_provider",_default_provider_label)
-    provider_label=st.selectbox("Primary AI provider",_provider_options,
+    provider_label=st.selectbox("Primary model provider",_provider_options,
         key="yobrix_primary_provider")
     provider=provider_labels[provider_label]
     provider_configs={}
@@ -305,7 +305,7 @@ with st.sidebar.expander("⚙️ Private Settings",expanded=False):
         st.success("Task assignments saved privately on this server.")
     st.caption("The visual-analysis route is used when screenshots are uploaded. Models that accept image inputs are required; unavailable models are skipped and the original image is still saved.")
     allow_fallback=st.checkbox("Automatically try another configured provider if this one fails",value=False)
-    if st.button("Test AI connection"):
+    if st.button("Test provider connection"):
         from ai_providers import complete_with_fallback,AIUnavailable
         try:
             if provider=="none": raise AIUnavailable("Select a provider first.")
@@ -459,7 +459,7 @@ def save_chat_uploads(files, caption="User-provided screenshot"):
         parts.append(
             f"Saved **{image_count} screenshot/image(s)** and associated them with the most relevant outstanding visual request where possible. "
             + (f"Vision analysis completed for **{analysed_image_count}** image(s); numbered callouts were added where the model returned high-confidence visible targets."
-               if analysed_image_count else "No configured vision model completed image analysis, so the original images were saved without AI annotations.")
+               if analysed_image_count else "No configured vision model completed image analysis, so the original images were saved without automated annotations.")
         )
     if manuscript_results:
         sections=sum(len(item["sections"]) for item in manuscript_results)
@@ -686,7 +686,7 @@ def handle_chat(user_text):
                 assistant_reply("The research gate is ready for your review. Please inspect the sources and evidence, then tell me **'I have reviewed the sources'**. I won't silently skip that quality checkpoint.")
                 return
             if provider=="none" or not any(c.get("api_key") for c in provider_configs.values()):
-                assistant_reply("The project has an outline, but no AI provider is configured. Open **Private Settings** and connect a provider before asking me to draft.")
+                assistant_reply("The project has an outline, but no model provider is configured. Open **Private Settings** and connect a provider before asking me to draft.")
                 return
             from ai_writer import draft_all_chapters_with_ai
             with st.spinner("The editor is drafting chapters from the saved evidence and checkpointing progress..."):
@@ -844,11 +844,11 @@ def handle_chat(user_text):
             else:
                 configured=[name for name,cfg in provider_configs.items() if str(cfg.get("api_key","")).strip()]
                 if provider=="none":
-                    assistant_reply("I can manage saved project actions, but conversational AI is switched off. Open **Private Settings**, choose your connected provider (for example OpenRouter), and send your message again.")
+                    assistant_reply("I can manage saved project actions, but the conversational service is switched off. Open **Private Settings**, choose your connected provider (for example OpenRouter), and send your message again.")
                 elif not configured:
-                    assistant_reply("Your selected AI provider has no saved API key yet. Open **Private Settings**, add its key, test the connection, then send your message again. Never paste the key into this chat.")
+                    assistant_reply("Your selected model provider has no saved connection yet. Open **Private Settings**, add its key, test the connection, then send your message again. Never paste the key into this chat.")
                 else:
-                    assistant_reply("I couldn't start an AI conversation because the selected provider isn't configured correctly. Check its saved key and model in **Private Settings**, then test that provider's connection.")
+                    assistant_reply("I couldn't start an conversation because the selected provider isn't configured correctly. Check its saved key and model in **Private Settings**, then test that provider's connection.")
         except Exception as exc:
             assistant_reply(f"I couldn't reach the configured AI provider just now: {exc}. Your project data remains saved.")
     else:
