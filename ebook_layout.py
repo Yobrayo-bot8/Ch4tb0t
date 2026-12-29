@@ -92,7 +92,19 @@ def build_pdf(dest, project, chapters, sources, visuals):
         return text.replace("\n","<br/>")
 
     doc=BookDoc(str(dest)); story=[]
-    story += [Spacer(1,38*mm),HRFlowable(width="24%",thickness=4,color=teal,hAlign="LEFT"),
+    story.append(Spacer(1,24*mm))
+    logo_path=Path(__file__).parent/"assets"/"file_000000002248920e959888ace77dedcf.png"
+    if logo_path.is_file():
+        try:
+            with PILImage.open(logo_path) as logo:
+                logo_w,logo_h=logo.size
+            logo_scale=min(34*mm/max(logo_w,1),24*mm/max(logo_h,1),1)
+            logo_flow=Image(str(logo_path),width=logo_w*logo_scale,height=logo_h*logo_scale)
+            logo_flow.hAlign="LEFT"
+            story += [logo_flow,Spacer(1,10*mm)]
+        except Exception:
+            pass
+    story += [HRFlowable(width="24%",thickness=4,color=teal,hAlign="LEFT"),
         Spacer(1,13*mm),Paragraph(escape(project["name"]),s["YCover"]),
         Paragraph(escape(project.get("topic","")),s["YSub"]),Spacer(1,7*mm),
         Paragraph("A practical, student-friendly research guide",s["YSub"]),Spacer(1,20*mm)]
