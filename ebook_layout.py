@@ -114,15 +114,15 @@ def build_pdf(dest, project, chapters, sources, visuals):
                 items=[ListItem(Paragraph(inline(x[2:].strip()),s["YBody"]),bulletColor=teal)
                     for x in block.splitlines() if x.startswith(("- ","* "))]
                 story.append(ListFlowable(items,bulletType="bullet",leftIndent=16,bulletFontSize=6,spaceAfter=8))
-            elif re.match(r"^\\d+[.)]\\s+",block):
+            elif re.match(r"^\d+[.)]\s+",block):
                 items=[]
                 for line in block.splitlines():
-                    match=re.match(r"^\\d+[.)]\\s+(.*)$",line.strip())
+                    match=re.match(r"^\d+[.)]\s+(.*)$",line.strip())
                     if match:
                         items.append(ListItem(Paragraph(inline(match.group(1)),s["YBody"])))
                 if items:
                     story.append(ListFlowable(items,bulletType="1",leftIndent=20,bulletFontSize=8,spaceAfter=9))
-            elif block.lstrip().startswith("|") and "\\n" in block:
+            elif block.lstrip().startswith("|") and "\n" in block:
                 raw_rows=[]
                 for line in block.splitlines():
                     if not line.strip().startswith("|"):
