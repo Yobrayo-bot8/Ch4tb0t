@@ -850,7 +850,7 @@ def handle_chat(user_text):
                 else:
                     assistant_reply("I couldn't start an conversation because the selected provider isn't configured correctly. Check its saved key and model in **Private Settings**, then test that provider's connection.")
         except Exception as exc:
-            assistant_reply(f"I couldn't reach the configured AI provider just now: {exc}. Your project data remains saved.")
+            assistant_reply(f"I couldn't reach the configured model provider just now: {exc}. Your project data remains saved.")
     else:
         assistant_reply("Hello. Describe the ebook or learning outcome you want in your own words. I can work from a full brief, a partial draft or screenshots.")
 
