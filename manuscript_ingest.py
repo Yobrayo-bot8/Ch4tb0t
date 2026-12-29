@@ -59,7 +59,12 @@ def ingest_manuscript(db, project_id: int, filename: str, payload: bytes) -> dic
         (re.sub(r"\s+", " ", text)[:2400], text[:60000], digest, source_id),
     )
     sections = _sections(text)
-    current = db.rows("SELECT number,title FROM chapters WHERE project_id=? ORDER BY number", (project_id,))
+    current = db.rows("SELECT number,title,body,status FROM chapters WHERE project_id=? ORDER BY number", (project_id,))
+    # If the project only has an empty provisional outline, replace it with the author's
+    # real chapter structure instead of appending a duplicate second table of contents.
+    if current and not any(str(item.get("body", "")).strip() for item in current):
+        db.execute("DELETE FROM chapters WHERE project_id=?", (project_id,))
+        current = []
     next_number = max((int(item["number"]) for item in current), default=0) + 1
     added = []
     for title, body in sections:
