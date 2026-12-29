@@ -13,7 +13,7 @@ from visual_workflow import attach_upload_to_request, sync_visual_requests
 
 def _database(tmp_path):
     db = ResearchDB(tmp_path / "test.sqlite3")
-    db.init()
+    db.initialize()
     return db
 
 
