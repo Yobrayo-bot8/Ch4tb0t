@@ -224,7 +224,8 @@ def render_annotations(source: bytes, actions: list[dict]) -> bytes:
     base = Image.open(io.BytesIO(source))
     base.load()
     original_size = base.size
-    scale = 3
+    longest = max(base.size)
+    scale = 3 if longest <= 1800 else (2 if longest <= 3500 else 1)
     W, H = base.width * scale, base.height * scale
     overlay = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     draw = ImageDraw.Draw(overlay, "RGBA")
