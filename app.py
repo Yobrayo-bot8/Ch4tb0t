@@ -33,6 +33,10 @@ div[data-testid="stVerticalBlockBorderWrapper"],div[data-testid="stExpander"],di
 .stButton>button:hover,.stDownloadButton>button:hover{border-color:#d9c18e;color:white}
 input,textarea,[data-baseweb="select"]>div{background:rgba(7,12,22,.8)!important;border-color:rgba(171,190,215,.2)!important;border-radius:12px!important;color:#f2f5f9!important}
 [data-testid="stImage"] img{border-radius:13px;border:1px solid rgba(255,255,255,.1)}
+/* Keep Streamlit upload controls neutral; the small remove-file control is not an upload error. */
+[data-testid="stFileUploader"] button{background:rgba(120,140,165,.16)!important;color:#dce5f0!important;border:1px solid rgba(190,205,225,.22)!important}
+[data-testid="stFileUploader"] [data-testid="stFileUploaderFile"]{background:rgba(35,48,65,.72)!important;border:1px solid rgba(190,205,225,.2)!important;border-radius:10px!important;color:#eef3fa!important}
+[data-testid="stFileUploader"] [data-testid="stFileUploaderFile"] svg{color:#d9c18e!important;fill:currentColor!important}
 .yb-step{font-size:10px;letter-spacing:2px;color:#d9c18e;font-weight:800;margin:8px 0}
 .yb-foot{font-size:11px;color:#7e8da1;text-align:center;padding-top:25px}
 @media(max-width:700px){[data-testid="stAppViewContainer"]>.main .block-container{padding:.8rem .65rem 2.5rem}.yb-hero{padding:20px 17px;border-radius:20px}}
@@ -161,16 +165,26 @@ left, right = st.columns([1.05, .95], gap="large")
 with left:
     st.markdown('<div class="yb-step">01 · SOURCE IMAGE</div>', unsafe_allow_html=True)
     uploaded = st.file_uploader("＋ Add screenshot", type=["png", "jpg", "jpeg", "webp"], accept_multiple_files=False,
+        key="yobrix_source_image",
         help="Add one screenshot at a time. PNG, JPG and WEBP are supported.")
-    if uploaded:
-        st.warning("Before sending, hide passwords, PINs, identity numbers and other private details. The screenshot is sent to the selected AI provider for visual analysis.")
+    if uploaded is not None:
+        from io import BytesIO
         try:
-            from io import BytesIO
-            with Image.open(BytesIO(uploaded.getvalue())) as im:
-                st.caption(f"Original · {im.width:,} × {im.height:,} pixels · {im.format or 'image'}")
-                st.image(im, caption="Original screenshot", use_container_width=True)
+            upload_bytes = uploaded.getvalue()
+            if not upload_bytes:
+                st.error("The browser selected a file, but no image data reached YOBRIX. Remove it and upload it again.")
+            else:
+                with Image.open(BytesIO(upload_bytes)) as check:
+                    check.verify()
+                with Image.open(BytesIO(upload_bytes)) as preview:
+                    st.success("Screenshot received and validated.")
+                    st.caption(f"Original · {preview.width:,} × {preview.height:,} pixels · {preview.format or 'image'} · {len(upload_bytes):,} bytes")
+                    st.image(preview.copy(), caption="Original screenshot", use_container_width=True)
+                st.warning("Before sending, hide passwords, PINs, identity numbers and other private details. The screenshot is sent to the selected AI provider for visual analysis.")
         except Exception as exc:
-            st.error(f"This image could not be opened: {exc}")
+            st.error(f"Upload received, but YOBRIX could not read it as a supported image: {exc}")
+    else:
+        st.caption("No screenshot received yet. Choose a PNG, JPG or WEBP image above; its preview will appear here after upload.")
 
 with right:
     st.markdown('<div class="yb-step">02 · YOUR INSTRUCTIONS</div>', unsafe_allow_html=True)
