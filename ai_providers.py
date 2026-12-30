@@ -79,7 +79,12 @@ def complete_image_for_task(task: str, configs: dict, prompt: str,
     route_value = (task_routes or {}).get(task)
     if route_value is None:
         route_value = "\n".join(DEFAULT_TASK_ROUTES.get(task, []))
+    # Keep the user's preferred order, but never let a saved one-model route
+    # disable the built-in vision fallback pool after a temporary provider outage.
     models = parse_model_pool(route_value)
+    for fallback_model in DEFAULT_TASK_ROUTES.get(task, []):
+        if fallback_model not in models:
+            models.append(fallback_model)
     openrouter_cfg = configs.get("openrouter") or {}
     if configured_key("openrouter", openrouter_cfg.get("api_key")) and not models:
         configured_model = str(openrouter_cfg.get("model", "")).strip()
