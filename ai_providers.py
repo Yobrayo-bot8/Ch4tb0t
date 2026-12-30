@@ -17,12 +17,19 @@ BASE_URLS = {
     "openrouter": "https://openrouter.ai/api/v1",
     "aimlapi": "https://api.aimlapi.com/v1",
 }
+
+# These are existing pretrained multimodal models. They inspect the screenshot;
+# YOBRIX itself only validates the returned coordinates and renders the marks.
 DEFAULT_TASK_ROUTES = {
     "visual_analysis": [
         "nvidia/nemotron-3.5-super-vl",
         "google/gemma-4-31b-it:free",
     ],
 }
+
+# Annotation plans are short JSON documents. Never ask providers for huge
+# default output budgets (some providers otherwise advertise 131k+ tokens).
+ANNOTATION_MAX_OUTPUT_TOKENS = 4096
 
 
 class AIUnavailable(RuntimeError):
@@ -46,7 +53,7 @@ def configured_key(provider: str, supplied: str | None = None) -> str:
 def _openai_compatible_image(provider: str, key: str, model: str,
                              prompt: str, image_bytes: bytes, mime_type: str,
                              timeout: float) -> str:
-    kwargs: dict[str, Any] = {"api_key": key, "timeout": timeout, "max_retries": 1}
+    kwargs: dict[str, Any] = {"api_key": key, "timeout": timeout, "max_retries": 0}
     if provider in BASE_URLS:
         kwargs["base_url"] = BASE_URLS[provider]
     if provider == "openrouter":
@@ -66,6 +73,7 @@ def _openai_compatible_image(provider: str, key: str, model: str,
             ]},
         ],
         temperature=0.1,
+        max_tokens=ANNOTATION_MAX_OUTPUT_TOKENS,
     )
     return (response.choices[0].message.content or "").strip()
 
@@ -75,16 +83,18 @@ def complete_image_for_task(task: str, configs: dict, prompt: str,
                             preferred_provider: str = "openrouter",
                             task_routes: dict | None = None,
                             timeout: float = 120.0) -> tuple[str, str, str]:
-    """Try the ordered OpenRouter vision pool, then configured provider vision models."""
+    """Try configured pretrained vision models in order, then configured providers."""
     route_value = (task_routes or {}).get(task)
     if route_value is None:
         route_value = "\n".join(DEFAULT_TASK_ROUTES.get(task, []))
-    # Keep the user's preferred order, but never let a saved one-model route
-    # disable the built-in vision fallback pool after a temporary provider outage.
+
+    # Keep user-specified model priority while retaining the built-in vision
+    # pool as fallback. Never substitute an unverified text-only model.
     models = parse_model_pool(route_value)
     for fallback_model in DEFAULT_TASK_ROUTES.get(task, []):
         if fallback_model not in models:
             models.append(fallback_model)
+
     openrouter_cfg = configs.get("openrouter") or {}
     if configured_key("openrouter", openrouter_cfg.get("api_key")) and not models:
         configured_model = str(openrouter_cfg.get("model", "")).strip()
@@ -105,8 +115,8 @@ def complete_image_for_task(task: str, configs: dict, prompt: str,
         cfg = configs.get(provider) or {}
         key = configured_key(provider, cfg.get("api_key"))
         model = str(cfg.get("model", "")).strip()
-        # The ordered OpenRouter vision pool is authoritative; do not append a
-        # generic text-only OpenRouter model from the old research configuration.
+        # OpenRouter's explicit vision pool is authoritative; do not append
+        # the legacy generic model from the former text/research configuration.
         if provider == "openrouter" and models:
             continue
         if key and model and (provider, model) not in candidates:
@@ -126,7 +136,10 @@ def complete_image_for_task(task: str, configs: dict, prompt: str,
                 response = client.models.generate_content(
                     model=model,
                     contents=[prompt, types.Part.from_bytes(data=image_bytes, mime_type=mime_type)],
-                    config=types.GenerateContentConfig(temperature=0.1),
+                    config=types.GenerateContentConfig(
+                        temperature=0.1,
+                        max_output_tokens=ANNOTATION_MAX_OUTPUT_TOKENS,
+                    ),
                 )
                 result = (response.text or "").strip()
             else:
@@ -138,5 +151,6 @@ def complete_image_for_task(task: str, configs: dict, prompt: str,
             errors.append(f"{provider} {model}: empty response")
         except Exception as exc:
             errors.append(f"{provider} {model}: {str(exc)[:500]}")
-    detail = "; ".join(errors[:8]) if errors else "No vision-capable model is configured."
+
+    detail = "; ".join(errors[:8]) if errors else "No configured vision-capable model is available."
     raise AIUnavailable("No configured multimodal model completed the screenshot request. " + detail)
