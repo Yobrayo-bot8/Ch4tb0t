@@ -62,7 +62,7 @@ def _openai_compatible_image(provider: str, key: str, model: str,
             {"role": "system", "content": "Inspect the supplied screenshot and return only the requested structured annotation plan. Do not invent or alter screenshot content."},
             {"role": "user", "content": [
                 {"type": "text", "text": prompt},
-                {"type": "image_url", "image_url": {"url": data_url}},
+                {"type": "image_url", "image_url": {"url": data_url, "detail": "high"}},
             ]},
         ],
         temperature=0.1,
