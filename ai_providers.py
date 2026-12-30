@@ -84,6 +84,14 @@ def complete_image_for_task(task: str, configs: dict, prompt: str,
                             task_routes: dict | None = None,
                             timeout: float = 120.0) -> tuple[str, str, str]:
     """Try configured pretrained vision models in order, then configured providers."""
+    # The screenshot annotation schema must reach every provider. Previously
+    # screenshot_studio referenced its system instructions, but this router
+    # sent only a generic system message, so models could omit the actions key.
+    prompt = """MANDATORY OUTPUT CONTRACT: Inspect the attached screenshot and follow the user's annotation request. Return exactly one valid JSON object, with no Markdown fences or prose, using this structure:
+{"actions":[{"type":"arrow|circle|bracket|number|rectangle|underline|highlight|freehand","points":[[0.1,0.2],[0.3,0.4]],"box":[0.1,0.2,0.3,0.4],"label":"optional","number":"optional","style":"solid|handdrawn|circled|plain|curly","side":"left|right","color":"#E51B23","width":0.006}],"notes":"brief ambiguity note"}
+The top-level "actions" key is REQUIRED and must always be an array, including when empty. Use normalized coordinates from 0 to 1, origin at top-left. Use points for arrows, underlines and freehand marks; use box [left,top,width,height] for circles, brackets, rectangles and highlights; for number use points with one center point and a number string. Only mark targets actually visible in the image. Do not guess positions or invent controls. Follow the user's requested mark types and order. Keep to 18 actions maximum. If a target is unclear, omit that mark and explain in notes.
+
+USER REQUEST AND SCREENSHOT DETAILS:\n""" + prompt
     route_value = (task_routes or {}).get(task)
     if route_value is None:
         route_value = "\n".join(DEFAULT_TASK_ROUTES.get(task, []))
